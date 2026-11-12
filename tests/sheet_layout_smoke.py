@@ -129,7 +129,7 @@ class SheetLayoutSmokeTests(unittest.TestCase):
 
     def test_metadata_that_cannot_fit_is_rejected_instead_of_clipped(self):
         metadata = SheetMetadata(
-            title="AN EXTREMELY LONG DRAWING TITLE THAT CANNOT FIT",
+            title="AN EXTREMELY LONG DRAWING TITLE THAT CANNOT POSSIBLY FIT IN ANY TITLE BLOCK",
             drawing_number="D-100",
             revision="A",
             author="ADA",
@@ -169,7 +169,7 @@ class SheetLayoutSmokeTests(unittest.TestCase):
             build_sheet_layout(210, 297, title_block_width_mm=79, metadata=metadata)
         with self.assertRaisesRegex(SheetLayoutError, "Drawing Number.*shorten this field"):
             build_sheet_layout(210, 297, metadata=SheetMetadata(
-                drawing_number="D-1234567890123456789012345", date="2026-09-28",
+                drawing_number="D-12345678901234567890123456789012345678901234567890", date="2026-09-28",
             ))
 
     def test_annotation_rectangles_clear_margins_and_title_block(self):

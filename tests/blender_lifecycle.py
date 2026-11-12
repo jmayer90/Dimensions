@@ -775,6 +775,7 @@ class DimensionsReleasedFileTests(unittest.TestCase):
     SCHEMA_V2_FIXTURE = REPOSITORY_ROOT / "tests" / "fixtures" / "schema-v2-0.4.0.blend"
     SCHEMA_V14_FIXTURE = REPOSITORY_ROOT / "tests" / "fixtures" / "schema-v14-0.5.0.blend"
     SCHEMA_V15_FIXTURE = REPOSITORY_ROOT / "tests" / "fixtures" / "schema-v15-0.6.0.blend"
+    SCHEMA_V16_FIXTURE = REPOSITORY_ROOT / "tests" / "fixtures" / "schema-v16-0.7.1.blend"
     SETTINGS_ONLY_FIXTURE = REPOSITORY_ROOT / "tests" / "fixtures" / "schema-v6-settings-only-0.4.2.blend"
 
     def setUp(self):
@@ -786,6 +787,7 @@ class DimensionsReleasedFileTests(unittest.TestCase):
         self.assertTrue(self.SCHEMA_V2_FIXTURE.is_file(), f"missing fixture: {self.SCHEMA_V2_FIXTURE}")
         self.assertTrue(self.SCHEMA_V14_FIXTURE.is_file(), f"missing fixture: {self.SCHEMA_V14_FIXTURE}")
         self.assertTrue(self.SCHEMA_V15_FIXTURE.is_file(), f"missing fixture: {self.SCHEMA_V15_FIXTURE}")
+        self.assertTrue(self.SCHEMA_V16_FIXTURE.is_file(), f"missing fixture: {self.SCHEMA_V16_FIXTURE}")
         self.assertTrue(self.SETTINGS_ONLY_FIXTURE.is_file(), f"missing fixture: {self.SETTINGS_ONLY_FIXTURE}")
 
     def test_settings_only_released_file_migrates_before_first_annotation(self):
@@ -1374,6 +1376,67 @@ class DimensionsReleasedFileTests(unittest.TestCase):
         before = self._scene_state(scene)
         _run_scheduled_sync()
         self.assertEqual(self._scene_state(scene), before)
+
+    def test_schema_v16_fixture_gains_label_font_and_render_settings_only(self):
+        scene = self._open_without_migration(self.SCHEMA_V16_FIXTURE)
+        settings = scene.dimensions_settings
+        self.assertEqual(settings.schema_version, 16)
+        linear = scene.objects["DIM Linear 0.7.1"]
+        guide = scene.objects["Guide Line 0.7.1"]
+        point = scene.objects["Guide Point 0.7.1"]
+        self.assertEqual(object_schema_version(linear), 16)
+        before = (
+            self._linear_geometry(linear)["value"],
+            tuple(linear.dimension_props.color),
+            guide.matrix_world.copy(),
+            point.matrix_world.copy(),
+        )
+
+        self.assertTrue(migrate_scene(scene))
+        self.assertEqual(settings.schema_version, CURRENT_SCHEMA_VERSION)
+        self.assertIsNone(settings.label_font)
+        self.assertFalse(settings.vector_include_render)
+        self.assertEqual(
+            (settings.vector_paper_size, settings.vector_orientation),
+            ("A3", "LANDSCAPE"),
+        )
+        self.assertAlmostEqual(settings.vector_scale_denominator, 25.0)
+        self.assertAlmostEqual(settings.vector_text_height_mm, 5.0)
+        self.assertTrue(settings.sheet_title_block_enabled)
+        self.assertEqual(settings.sheet_drawing_title, "Fixture Sheet")
+        props = linear.dimension_props
+        self.assertTrue(props.override_color)
+        self.assertEqual(props.custom_text, "Fixture note")
+        self.assertAlmostEqual(self._linear_geometry(linear)["value"], before[0], places=6)
+        self.assertEqual(tuple(props.color), before[1])
+        self.assertEqual(guide.matrix_world, before[2])
+        self.assertEqual(point.matrix_world, before[3])
+        self.assertEqual(object_schema_version(linear), CURRENT_SCHEMA_VERSION)
+        self.assertFalse(migrate_scene(scene), "the schema-v17 step must be idempotent")
+
+    def test_0_7_objects_appended_into_a_newer_scene_are_not_converted_again(self):
+        bpy.ops.wm.read_homefile(use_empty=True)
+        scene = bpy.context.scene
+        current = create_dimension_object(bpy.context, "DIM Current")
+        set_world_anchor(current.dimension_props.start, Vector((0.0, 0.0, 0.0)))
+        set_world_anchor(current.dimension_props.end, Vector((1.0, 0.0, 0.0)))
+        self.assertEqual(scene.dimensions_settings.schema_version, CURRENT_SCHEMA_VERSION)
+        names = ["DIM Linear 0.7.1", "Guide Line 0.7.1", "Guide Point 0.7.1"]
+        with bpy.data.libraries.load(str(self.SCHEMA_V16_FIXTURE), link=False) as (_data_from, data_to):
+            data_to.objects = list(names)
+        saved = {obj.name: obj.matrix_world.copy() for obj in data_to.objects}
+        for obj in data_to.objects:
+            self.assertEqual(object_schema_version(obj), 16)
+            scene.collection.objects.link(obj)
+        _run_scheduled_sync()
+
+        for name in names:
+            obj = scene.objects[name]
+            self.assertEqual(obj.matrix_world, saved[name], name)
+            self.assertEqual(object_schema_version(obj), CURRENT_SCHEMA_VERSION, name)
+        props = scene.objects["DIM Linear 0.7.1"].dimension_props
+        self.assertTrue(props.override_color)
+        self.assertEqual(props.custom_text, "Fixture note")
 
     def _scene_state(self, scene):
         return sorted((obj.name, tuple(round(value, 5) for value in obj.matrix_world.col[3])) for obj in scene.objects)

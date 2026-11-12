@@ -98,9 +98,11 @@ The manager lists every dimension, measurement, and guide. Type in the search bo
 
 ### Output
 
-**Renderable output:** open **Output**, choose Selected or Visible annotations, choose Camera Relative or World Scale sizing, and click **Generate Grease Pencil Output**. Generated objects go in the scene-owned `Dimensions Output` collection and are replaced on regeneration, so hand edits to them are disposable. Fallback and Needs Repair annotations are skipped.
+**Renderable output:** open **Output**, choose Selected or Visible annotations, choose Camera Relative or World Scale sizing, and click **Generate Grease Pencil Output**. Generated objects go in the scene-owned `Dimensions Output` collection and are replaced on regeneration, so hand edits to them are disposable. Fallback and Needs Repair annotations are skipped. Generated strokes render in each annotation's own color, so the default white disappears against a light background; set **Global Dimension Style ▸ Color** (or a named style's color) to a dark color before generating for light scenes.
 
-**Scale-correct vector export:** set an active orthographic camera framing the region to export. Choose A4, A3, or US Letter, portrait or landscape, and a scale denominator — `10` means 1:10. Set physical line weight, text height, and endpoint size in millimetres, optionally enable the **Drawing Sheet** border and title block, then **Export SVG** or **Export PDF**. **Fit Scale to Camera** chooses a scale that fits the printable area.
+**Label Font:** labels in generated output, SVG, PDF, and the title block use the same font as the viewport — Blender's interface font, Inter unless you set a custom Interface Font in Preferences — as filled outlines. Pick any loaded font under **Output ▸ Label Font** to change it, or leave it empty for the default. Text Height is the height of a capital letter.
+
+**Scale-correct vector export:** set an active orthographic camera framing the region to export. Choose A4, A3, or US Letter, portrait or landscape, and a scale denominator — `10` means 1:10. Set physical line weight, text height, and endpoint size in millimetres, optionally enable the **Drawing Sheet** border and title block, then **Export SVG** or **Export PDF**. **Fit Scale to Camera** chooses a scale that fits the printable area. Turn on **Include Render** to render the camera with your scene's render settings and place the image under the dimensions, so the drawing shows the model too. Annotation colors too light to read on white paper, such as the default white, print black; over a dark render they keep their color.
 
 ### Keys
 
@@ -147,7 +149,7 @@ Linked and library-override objects from a 0.6 library cannot be converted, beca
 
 - Grease Pencil generation and vector export cover linear, angle, and area annotations in Live or Captured state. Measurements and construction guides are viewport and construction data only.
 - Camera-relative output resolves sizes at each dimension's midpoint, so dimensions spanning very different camera depths can vary under perspective.
-- Generated output is a snapshot. Regeneration replaces matching generated objects and their hand edits. The stroke font maps lowercase custom text to uppercase and shows a boxed fallback glyph for unsupported characters.
+- Generated output is a snapshot. Regeneration replaces matching generated objects and their hand edits. Characters missing from the Label Font fall back as Blender's text objects do.
 - Guide lines and guide points are fixed where you place them; they do not follow later edits to the mesh they were snapped to. Dimensions snapped to a guide follow the guide, not the mesh behind it.
 - A distance typed with **X**, **Y**, or **Z** locked, or a point projected onto a locked axis, becomes a fixed point in space rather than following the vertex under the pointer.
 - A scene saved by a newer version of Dimensions is left untouched; update the add-on before adding annotations to it.
@@ -157,7 +159,7 @@ Linked and library-override objects from a 0.6 library cannot be converted, beca
 - Live Areas bind base-mesh faces from one object. Evaluated modifiers are used only when bound face IDs propagate uniquely with unchanged topology; otherwise the base value is shown as a non-authoritative **Fallback** and is not exported.
 - Projected snapping and overlay drawing are measured on dense scenes; see [`docs/DESIGN.md`](docs/DESIGN.md#measured-performance).
 - Named styles are stored per scene; there is no cross-file style library.
-- SVG/PDF export is a single camera-framed page and needs an orthographic camera. Labels are vector strokes rather than selectable text.
+- SVG/PDF export is a single camera-framed page and needs an orthographic camera. Labels are filled vector outlines rather than selectable text. **Include Render** places a raster render under the vectors; there is no vector (hidden-line) drawing of the model, and export waits for the render to finish.
 
 ## Contributing
 

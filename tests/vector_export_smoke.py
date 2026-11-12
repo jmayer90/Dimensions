@@ -29,10 +29,13 @@ from dimensions.operators.export_vector import (
 from support.operator_harness import make_operator_harness
 from dimensions.sheet_layout import SheetMetadata
 from dimensions.vector_export import (
+    RasterImage,
     VectorExportError,
     build_vector_document,
     paper_dimensions_mm,
+    paper_ink,
     pdf_bytes,
+    png_bytes,
     svg_text,
 )
 
@@ -72,6 +75,8 @@ class DimensionsVectorExportTests(unittest.TestCase):
         settings.sheet_revision = ""
         settings.sheet_author = ""
         settings.sheet_date = ""
+        settings.vector_include_render = False
+        settings.label_font = None
 
     def tearDown(self):
         for obj in reversed(self.created):
@@ -172,7 +177,7 @@ class DimensionsVectorExportTests(unittest.TestCase):
         self.assertIn(b"/Count 1", data)
         self.assertIn(b"/MediaBox [0 0 1190.551181 841.889764]", data)
 
-    def test_operator_exports_valid_svg_and_pdf_with_stroke_labels(self):
+    def test_operator_exports_valid_svg_and_pdf_with_font_labels(self):
         dimension = self._dimension("DIM OUT-02 Operator")
         dimension.dimension_props.color = (0.1, 0.7, 0.3, 1.0)
         dimension.dimension_props.custom_text = "TEST"
@@ -190,7 +195,10 @@ class DimensionsVectorExportTests(unittest.TestCase):
             )
             root = ET.parse(svg_path).getroot()
             polylines = root.findall(".//{http://www.w3.org/2000/svg}polyline")
-            self.assertGreater(len(polylines), 10)
+            polygons = root.findall(".//{http://www.w3.org/2000/svg}polygon")
+            self.assertGreaterEqual(len(polylines), 3)
+            self.assertGreaterEqual(len(polygons), 4, "TEST and the value are filled outlines")
+            self.assertEqual({polygon.get("stroke") for polygon in polygons}, {"none"})
             self.assertEqual(root.findall(".//{http://www.w3.org/2000/svg}text"), [])
             self.assertTrue(pdf_path.read_bytes().startswith(b"%PDF-1.4"))
 
@@ -229,9 +237,14 @@ class DimensionsVectorExportTests(unittest.TestCase):
 
         root = ET.fromstring(svg_text(document))
         polylines = root.findall(".//{http://www.w3.org/2000/svg}polyline")
+        polygons = root.findall(".//{http://www.w3.org/2000/svg}polygon")
         pdf = pdf_bytes(document)
-        self.assertEqual(len(polylines), len(document.strokes))
-        self.assertEqual(pdf.count(b"\nS\n"), len(document.strokes))
+        fills = sum(1 for stroke in document.strokes if stroke.fill)
+        self.assertGreater(fills, 0)
+        self.assertEqual(len(polylines), len(document.strokes) - fills)
+        self.assertEqual(len(polygons), fills)
+        self.assertEqual(pdf.count(b"\nS\n"), len(document.strokes) - fills)
+        self.assertEqual(pdf.count(b"\nh f\n"), fills)
         self.assertIn(b"/Count 1", pdf)
 
     def test_sheet_geometry_is_physical_and_moves_annotations_clear_of_furniture(self):
@@ -408,6 +421,193 @@ class DimensionsVectorExportTests(unittest.TestCase):
         document = build_scene_vector_document(bpy.context)
         self.assertTrue(any(stroke.role == "ANNOTATION" for stroke in document.strokes))
         self.assertTrue(any(stroke.role == "TITLE_BLOCK" for stroke in document.strokes))
+
+    def test_default_white_annotations_print_black_on_paper(self):
+        dimension = self._dimension("DIM White On Paper")
+        self.assertEqual(tuple(dimension.dimension_props.color), (1.0, 1.0, 1.0, 1.0))
+        self.camera.data.ortho_scale = 1.0
+        document = build_scene_vector_document(bpy.context)
+        annotation = [stroke for stroke in document.strokes if stroke.role == "ANNOTATION"]
+        self.assertTrue(annotation)
+        self.assertEqual({stroke.color for stroke in annotation}, {(0.0, 0.0, 0.0, 1.0)})
+        root = ET.fromstring(svg_text(document))
+        painted = [
+            element.get("stroke") if element.tag.endswith("polyline") else element.get("fill")
+            for element in root.iter()
+            if element.tag.endswith(("polyline", "polygon"))
+        ]
+        self.assertEqual(set(painted), {"#000000"})
+        self.assertNotIn(b"1.000000 1.000000 1.000000", pdf_bytes(document))
+
+    def test_paper_ink_keeps_readable_colors_and_opacity(self):
+        self.assertEqual(paper_ink((1.0, 1.0, 1.0, 0.5)), (0.0, 0.0, 0.0, 0.5))
+        self.assertEqual(paper_ink((1.0, 1.0, 0.2)), (0.0, 0.0, 0.0, 1.0))
+        self.assertEqual(paper_ink((0.8, 0.1, 0.1, 1.0)), (0.8, 0.1, 0.1, 1.0))
+        self.assertEqual(paper_ink((0.0, 0.0, 0.0, 1.0)), (0.0, 0.0, 0.0, 1.0))
+
+    def test_light_colors_stay_light_over_a_dark_render_only(self):
+        stroke = OutputStroke(
+            points=(Vector((-0.05, 0.0, 0.0)), Vector((0.05, 0.0, 0.0))),
+            color=(1.0, 1.0, 1.0, 1.0),
+            line_width=0.0025,
+        )
+        dark = RasterImage(4, 2, bytes((20, 20, 20)) * 8)
+        light = RasterImage(4, 2, bytes((235, 235, 235)) * 8)
+        self.assertLess(dark.mean_luminance(), 0.1)
+        self.assertGreater(light.mean_luminance(), 0.9)
+        self.assertEqual(
+            self._document_for_stroke(stroke, underlay=dark).strokes[0].color,
+            (1.0, 1.0, 1.0, 1.0),
+        )
+        self.assertEqual(
+            self._document_for_stroke(stroke, underlay=light).strokes[0].color,
+            (0.0, 0.0, 0.0, 1.0),
+        )
+        self.assertEqual(self._document_for_stroke(stroke).strokes[0].color, (0.0, 0.0, 0.0, 1.0))
+
+    def test_filled_labels_are_clipped_to_the_camera_frame(self):
+        square = tuple(Vector(point) for point in ((-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)))
+        document = self._document_for_stroke(OutputStroke(
+            points=square, color=(0.2, 0.2, 0.2), line_width=0.001, fill=True,
+        ))
+        (stroke,) = document.strokes
+        self.assertTrue(stroke.fill)
+        xs = [x for x, _y in stroke.points]
+        ys = [y for _x, y in stroke.points]
+        self.assertAlmostEqual(max(xs) - min(xs), 20.0, places=4)
+        self.assertAlmostEqual(max(ys) - min(ys), 20.0, places=4)
+
+    def test_label_font_setting_changes_label_and_title_block_outlines(self):
+        self._dimension("DIM Label Font")
+        self.camera.data.ortho_scale = 1.0
+        settings = self.scene.dimensions_settings
+        settings.sheet_title_block_enabled = True
+        settings.sheet_date = "2026-11-12"
+        settings.vector_scale_denominator = 100.0
+
+        def fills(role_prefix):
+            return [
+                stroke.points for stroke in build_scene_vector_document(bpy.context).strokes
+                if stroke.fill and stroke.role.startswith(role_prefix)
+            ]
+
+        default_labels = fills("ANNOTATION")
+        default_title = fills("TEXT_")
+        fonts = Path(bpy.utils.system_resource("DATAFILES", path="fonts"))
+        mono = bpy.data.fonts.load(str(fonts / "DejaVuSansMono.woff2"), check_existing=True)
+        try:
+            settings.label_font = mono
+            self.assertNotEqual(fills("ANNOTATION"), default_labels)
+            self.assertNotEqual(fills("TEXT_"), default_title)
+            settings.label_font = None
+            self.assertEqual(fills("ANNOTATION"), default_labels)
+        finally:
+            settings.label_font = None
+            bpy.data.fonts.remove(mono)
+
+    def _render_underlay_scene(self):
+        render = self.scene.render
+        shading = self.scene.display.shading
+        state = (
+            render.engine, render.resolution_x, render.resolution_y,
+            render.image_settings.file_format, self.scene.view_settings.view_transform,
+            self.scene.world, shading.light, shading.color_type, tuple(shading.single_color),
+        )
+        render.engine = "BLENDER_WORKBENCH"
+        render.resolution_x = 40
+        render.resolution_y = 20
+        render.image_settings.file_format = "JPEG"
+        self.scene.view_settings.view_transform = "Standard"
+        shading.light = "FLAT"
+        shading.color_type = "SINGLE"
+        shading.single_color = (0.0, 0.0, 1.0)
+        world = bpy.data.worlds.new("Underlay Test World")
+        world.color = (1.0, 0.0, 0.0)
+        self.scene.world = world
+        others = [
+            obj for obj in self.scene.objects
+            if obj.type == "MESH" and not obj.hide_render
+        ]
+        for obj in others:
+            obj.hide_render = True
+        mesh = bpy.data.meshes.new("Underlay Top Half")
+        mesh.from_pydata([(-5, 0, 0), (5, 0, 0), (5, 5, 0), (-5, 5, 0)], [], [(0, 1, 2, 3)])
+        top_half = bpy.data.objects.new("Underlay Top Half", mesh)
+        self.scene.collection.objects.link(top_half)
+        self.created.append(top_half)
+
+        def restore():
+            (
+                render.engine, render.resolution_x, render.resolution_y,
+                render.image_settings.file_format, self.scene.view_settings.view_transform,
+                self.scene.world, shading.light, shading.color_type, shading.single_color,
+            ) = state
+            bpy.data.worlds.remove(world)
+            for obj in others:
+                obj.hide_render = False
+
+        return restore
+
+    def test_include_render_places_the_camera_render_under_the_frame(self):
+        self._dimension("DIM Render Underlay")
+        self.camera.data.ortho_scale = 1.0
+        settings = self.scene.dimensions_settings
+        restore = self._render_underlay_scene()
+        try:
+            settings.vector_include_render = True
+            document = build_scene_vector_document(bpy.context)
+            self.assertEqual(self.scene.render.image_settings.file_format, "JPEG")
+            underlay = document.underlay
+            self.assertIsNotNone(underlay)
+            image = underlay.image
+            self.assertEqual((image.width_px, image.height_px), (40, 20))
+            for pixel, expected, meaning in (
+                (image.rgb[:3], (0, 0, 255), "the top half is the blue plane"),
+                (image.rgb[-3:], (255, 0, 0), "the bottom half is the red world"),
+            ):
+                for channel, target in zip(pixel, expected):
+                    self.assertAlmostEqual(channel, target, delta=3, msg=meaning)
+            left, top, width, height = underlay.bounds_mm
+            self.assertAlmostEqual(width, 100.0, places=4)
+            self.assertAlmostEqual(height, 50.0, places=4)
+            self.assertAlmostEqual(left + width * 0.5, 105.0, places=4)
+            self.assertAlmostEqual(top + height * 0.5, 148.5, places=4)
+
+            root = ET.fromstring(svg_text(document))
+            (svg_image,) = root.findall("{http://www.w3.org/2000/svg}image")
+            self.assertAlmostEqual(float(svg_image.get("width")), 100.0, places=4)
+            self.assertTrue(svg_image.get("{http://www.w3.org/1999/xlink}href").startswith(
+                "data:image/png;base64,"
+            ))
+            self.assertLess(
+                list(root).index(svg_image),
+                list(root).index(root.find("{http://www.w3.org/2000/svg}g")),
+                "the render sits under the annotations",
+            )
+            pdf = pdf_bytes(document)
+            self.assertIn(b"/Subtype /Image /Width 40 /Height 20", pdf)
+            self.assertIn(b"/XObject << /Underlay 5 0 R >>", pdf)
+            self.assertLess(pdf.index(b"/Underlay Do"), pdf.index(b"\nS\n"))
+
+            settings.vector_include_render = False
+            self.assertIsNone(build_scene_vector_document(bpy.context).underlay)
+        finally:
+            settings.vector_include_render = False
+            restore()
+
+    def test_png_encoder_round_trips_through_blender(self):
+        image = RasterImage(2, 2, bytes((255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255)))
+        with tempfile.TemporaryDirectory(prefix="dimensions-png-") as directory:
+            path = Path(directory) / "underlay.png"
+            path.write_bytes(png_bytes(image))
+            loaded = bpy.data.images.load(str(path))
+            try:
+                pixels = [round(value * 255) for value in loaded.pixels[:]]
+            finally:
+                bpy.data.images.remove(loaded)
+        # Blender stores rows bottom first.
+        self.assertEqual(pixels[:8], [0, 0, 255, 255, 255, 255, 255, 255])
+        self.assertEqual(pixels[8:], [255, 0, 0, 255, 0, 255, 0, 255])
 
 
 def main():

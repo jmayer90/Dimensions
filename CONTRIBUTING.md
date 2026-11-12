@@ -74,7 +74,7 @@ Both scripts accept an explicit Blender executable path; on POSIX systems they f
 blender --factory-startup --enable-event-simulate --window-geometry 0 0 1600 1000 --python tests/foreground_workflows.py
 ```
 
-`tests/stroke_font_smoke.py`, `tests/output_geometry_smoke.py`, `tests/output_smoke.py`, and `tests/output_operator_smoke.py` cover render output: vector labels, live linear-annotation translation, camera/world sizing, scene isolation, deterministic regeneration, rollback, and minimal EEVEE/Cycles renders.
+`tests/label_font_smoke.py`, `tests/output_geometry_smoke.py`, `tests/output_smoke.py`, `tests/output_operator_smoke.py`, and `tests/vector_export_smoke.py` cover render output: font-outline labels, live linear-annotation translation, camera/world sizing, scene isolation, deterministic regeneration, rollback, minimal EEVEE/Cycles renders, and SVG/PDF export with its render underlay.
 
 These Blender behaviors have hidden real bugs from the background suites:
 

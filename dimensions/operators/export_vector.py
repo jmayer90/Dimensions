@@ -8,6 +8,7 @@ import bpy
 from bpy_extras.io_utils import ExportHelper
 
 from .. import messages
+from ..label_font import scene_label_font
 from ..output_geometry import (
     WorldSizingPolicy,
     build_annotation_output_spec,
@@ -91,6 +92,10 @@ def build_scene_vector_document(context):
     groups, skipped = _vector_output_groups(context)
     if not groups:
         raise VectorExportError(messages.VECTOR_NO_VALID_ANNOTATIONS)
+    underlay = None
+    if settings.vector_include_render:
+        from ..render_underlay import render_camera_underlay
+        underlay = render_camera_underlay(scene)
     document = build_vector_document(
         scene,
         scene.camera,
@@ -102,6 +107,7 @@ def build_scene_vector_document(context):
         skipped_count=skipped,
         sheet_strokes=sheet_strokes,
         annotation_bounds=annotation_bounds,
+        underlay=underlay,
     )
     framed = sum(
         1 for group in groups if strokes_inside_camera_frame(scene, scene.camera, group)
@@ -130,6 +136,7 @@ def _sheet_geometry(settings, width_mm, height_mm, scene, camera, denominator):
         line_width_mm=settings.vector_line_width_mm,
         border_enabled=settings.sheet_border_enabled,
         title_block_enabled=settings.sheet_title_block_enabled,
+        font=scene_label_font(scene),
     )
     frame_width, frame_height = _camera_frame_world_size(scene, camera)
     return layout.strokes, annotation_bounds_for_frame(layout, frame_width, frame_height)
@@ -164,7 +171,10 @@ class _VectorExportOperator:
 class DIMENSIONS_OT_ExportSVG(bpy.types.Operator, ExportHelper, _VectorExportOperator):
     bl_idname = "dimensions.export_svg"
     bl_label = "Export SVG"
-    bl_description = "Export scale-correct vector annotations through the active camera"
+    bl_description = (
+        "Export scale-correct vector annotations through the active camera, "
+        "over a render of the camera when Include Render is on"
+    )
 
     filename_ext = ".svg"
     filter_glob: bpy.props.StringProperty(default="*.svg", options={"HIDDEN"})
@@ -175,7 +185,10 @@ class DIMENSIONS_OT_ExportSVG(bpy.types.Operator, ExportHelper, _VectorExportOpe
 class DIMENSIONS_OT_ExportPDF(bpy.types.Operator, ExportHelper, _VectorExportOperator):
     bl_idname = "dimensions.export_pdf"
     bl_label = "Export PDF"
-    bl_description = "Export a scale-correct single-page PDF through the active camera"
+    bl_description = (
+        "Export a scale-correct single-page PDF through the active camera, "
+        "over a render of the camera when Include Render is on"
+    )
 
     filename_ext = ".pdf"
     filter_glob: bpy.props.StringProperty(default="*.pdf", options={"HIDDEN"})

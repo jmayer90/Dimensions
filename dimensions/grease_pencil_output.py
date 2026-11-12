@@ -7,9 +7,10 @@ it cannot affect the annotation or source geometry.
 
 Blender 5.x uses the Grease Pencil v3 API exposed by ``bpy.data.grease_pencils``.
 ``line_width`` in the public spec is mapped to each Grease Pencil point radius.
-Label conversion and camera-relative sizing live in the higher-level output
-modules; this backend accepts their resolved strokes without depending on
-annotation semantics.
+A stroke marked ``fill`` is a closed outline drawn as a filled, unstroked shape;
+labels use these for their font outlines. Label conversion and camera-relative
+sizing live in the higher-level output modules; this backend accepts their
+resolved strokes without depending on annotation semantics.
 """
 
 from dataclasses import dataclass
@@ -33,12 +34,14 @@ class OutputStroke:
     """One open world-space stroke in a generated output drawing.
 
     ``line_width`` is a full world-space width in Blender units.  The output
-    object does not reinterpret it as viewport pixels.
+    object does not reinterpret it as viewport pixels.  When ``fill`` is set the
+    points form a closed outline that is filled with ``color`` and not stroked.
     """
 
     points: tuple
     color: tuple = (1.0, 1.0, 1.0, 1.0)
     line_width: float = 0.01
+    fill: bool = False
 
 
 @dataclass(frozen=True)
@@ -64,16 +67,19 @@ def _normalize_stroke(stroke):
         points = stroke.points
         color = stroke.color
         line_width = stroke.line_width
+        fill = stroke.fill
     elif isinstance(stroke, dict):
         points = stroke.get("points", ())
         color = stroke.get("color", (1.0, 1.0, 1.0, 1.0))
         line_width = stroke.get("line_width", 0.01)
+        fill = stroke.get("fill", False)
     else:
         raise TypeError("strokes must be OutputStroke values or mapping values")
 
     normalized_points = tuple(Vector(point) for point in points)
-    if len(normalized_points) < 2:
-        raise ValueError("each output stroke must contain at least two points")
+    fill = bool(fill)
+    if len(normalized_points) < (3 if fill else 2):
+        raise ValueError("each output stroke must contain at least two points, and a fill three")
     normalized_width = float(line_width)
     if normalized_width <= 0.0:
         raise ValueError("stroke line_width must be greater than zero")
@@ -81,6 +87,7 @@ def _normalize_stroke(stroke):
         points=normalized_points,
         color=_normalize_color(color),
         line_width=normalized_width,
+        fill=fill,
     )
 
 
@@ -184,6 +191,7 @@ def _grease_pencil_material(color, source_key, index):
         material = bpy.data.materials.new(f"Dimensions Output {source_key} {index}")
         bpy.data.materials.create_gpencil_data(material)
         material.grease_pencil.color = color
+        material.grease_pencil.fill_color = color
         return material
     except Exception:
         if material is not None and material.users == 0:
@@ -210,8 +218,16 @@ def _build_data(spec, frame_number=1):
         for material in materials:
             data.materials.append(material)
 
+        fill_count = 0
         for stroke, grease_pencil_stroke in zip(spec.strokes, drawing.strokes):
             grease_pencil_stroke.material_index = material_indices[stroke.color]
+            if stroke.fill:
+                # Blender 5 fills only strokes with a fill ID; strokes sharing an
+                # ID form one region, so each closed outline gets its own.
+                fill_count += 1
+                grease_pencil_stroke.cyclic = True
+                grease_pencil_stroke.hide_stroke = True
+                grease_pencil_stroke.fill_id = fill_count
             for point, world_co in zip(grease_pencil_stroke.points, stroke.points):
                 point.position = world_co
                 point.radius = stroke.line_width * 0.5

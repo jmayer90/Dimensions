@@ -736,6 +736,9 @@ def _report_removed(scene, removed):
         )
 
 
+SHAPE_CONVERSION_SCHEMA_VERSION = 16
+
+
 def migrate_v15_to_v16(scene):
     """Convert 0.6 data to the simplified 0.7 model.
 
@@ -748,11 +751,23 @@ def migrate_v15_to_v16(scene):
     left without a source is removed.
     """
     removed = []
-    for obj in list(_writable_scene_objects(scene, 16)):
+    for obj in list(_writable_scene_objects(scene, SHAPE_CONVERSION_SCHEMA_VERSION)):
         _convert_legacy_object(obj, removed)
     _drop_raw_keys(_raw_group(scene, "dimensions_settings"), _LEGACY_SCENE_KEYS)
     _remove_orphan_output(scene)
     _report_removed(scene, removed)
+    return True
+
+
+def migrate_v16_to_v17(scene):
+    """Initialize the additive Label Font and Include Render export settings.
+
+    Both default to the 0.7.1 behavior's closest equivalent: the interface font
+    for labels and annotation-only export. Values already set are kept.
+    """
+    if _has_raw_key(scene, "dimensions_settings", "vector_include_render"):
+        return False
+    scene.dimensions_settings.vector_include_render = False
     return True
 
 
@@ -766,12 +781,19 @@ def convert_unmarked_objects(scene):
     """
     if scene is None or scene.dimensions_settings.schema_version != CURRENT_SCHEMA_VERSION:
         return False
-    pending = [
+    arrived = [
         obj for obj in _writable_scene_objects(scene)
         if is_dimension_object(obj) or is_guide_object(obj)
     ]
+    pending = [
+        obj for obj in arrived
+        if object_schema_version(obj) < SHAPE_CONVERSION_SCHEMA_VERSION
+    ]
+    for obj in arrived:
+        if obj not in pending:
+            mark_object_current(obj)
     if not pending:
-        return False
+        return bool(arrived)
     evaluate_scene_transforms(scene)
     removed = []
     for obj in pending:
@@ -798,6 +820,7 @@ _MIGRATIONS = {
     13: migrate_v13_to_v14,
     14: migrate_v14_to_v15,
     15: migrate_v15_to_v16,
+    16: migrate_v16_to_v17,
 }
 
 

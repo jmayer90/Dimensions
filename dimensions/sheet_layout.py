@@ -1,9 +1,9 @@
-"""Pure physical-page geometry for a bordered single-sheet drawing layout."""
+"""Physical-page geometry for a bordered single-sheet drawing layout."""
 
 from dataclasses import dataclass
 from math import isfinite
 
-from .stroke_font import _block_ink_bounds, text_block_dimensions, text_strokes
+from .label_font import text_block_extent, text_outlines
 
 
 DEFAULT_COLOR = (0.0, 0.0, 0.0, 1.0)
@@ -39,6 +39,7 @@ class SheetStroke:
     color: tuple
     line_width_mm: float
     role: str
+    fill: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,12 +90,14 @@ def build_sheet_layout(
     color=DEFAULT_COLOR,
     border_enabled=True,
     title_block_enabled=True,
+    font=None,
 ):
-    """Build deterministic border, title-block, and vector-text strokes in mm.
+    """Build deterministic border, title-block, and filled-text strokes in mm.
 
     All inputs and output coordinates are physical page millimetres. Model units,
     camera framing, and drawing scale therefore cannot change border, cell, text,
-    or line-weight dimensions.
+    or line-weight dimensions. Text uses ``font`` (a VectorFont), or Blender's
+    interface font when it is None.
     """
     width = _positive_number(width_mm, "page width")
     height = _positive_number(height_mm, "page height")
@@ -172,22 +175,22 @@ def build_sheet_layout(
             label = _field_text(name, value)
             available_width = cell_right - cell_left - padding * 2.0
             available_height = cell_bottom - cell_top - padding * 2.0
-            text_width, text_block_height = text_block_dimensions(label, text_height)
-            if text_width > available_width + 1e-9 or text_block_height > available_height + 1e-9:
+            text_width, ink_bottom, ink_top = text_block_extent(label, text_height, font)
+            if text_width > available_width + 1e-9 or ink_top - ink_bottom > available_height + 1e-9:
                 raise SheetLayoutError(
                     f"{name.replace('_', ' ').title()} does not fit in the title block; "
                     "increase its width or height, or shorten this field"
                 )
-            _, _, ink_top = _block_ink_bounds(label)
-            origin = (cell_left + padding, cell_top + padding + ink_top * text_height, 0.0)
-            for points in text_strokes(
-                label, origin, (1.0, 0.0, 0.0), (0.0, -1.0, 0.0), text_height, "LEFT",
+            origin = (cell_left + padding, cell_top + padding + ink_top, 0.0)
+            for points in text_outlines(
+                label, origin, (1.0, 0.0, 0.0), (0.0, -1.0, 0.0), text_height, "LEFT", font,
             ):
                 strokes.append(_polyline(
                     tuple((point[0], point[1]) for point in points),
                     color,
                     line_width,
                     f"TEXT_{name}",
+                    fill=True,
                 ))
 
     return SheetLayout(
@@ -212,12 +215,13 @@ def _field_text(name, value):
     return f"{labels[name]}\n{value}"
 
 
-def _polyline(points, color, line_width, role):
+def _polyline(points, color, line_width, role, fill=False):
     return SheetStroke(
         points=tuple((float(x), float(y)) for x, y in points),
         color=color,
         line_width_mm=line_width,
         role=role,
+        fill=fill,
     )
 
 

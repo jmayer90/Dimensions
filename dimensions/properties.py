@@ -1104,6 +1104,24 @@ class CADDIM_PG_SceneSettings(bpy.types.PropertyGroup):
     sheet_author: bpy.props.StringProperty(name="Author", default="")
     sheet_date: bpy.props.StringProperty(name="Date", default="")
 
+    vector_include_render: bpy.props.BoolProperty(
+        name="Include Render",
+        description=(
+            "Render the active camera with the scene's render settings and place the image "
+            "under the exported annotations"
+        ),
+        default=False,
+    )
+
+    label_font: bpy.props.PointerProperty(
+        name="Label Font",
+        description=(
+            "Font for labels in Grease Pencil output and SVG/PDF export. "
+            "Leave empty to use Blender's interface font, as the viewport does"
+        ),
+        type=bpy.types.VectorFont,
+    )
+
     text_placement: bpy.props.EnumProperty(
         name="Text Placement",
         items=[

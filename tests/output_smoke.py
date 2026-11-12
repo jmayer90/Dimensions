@@ -103,6 +103,80 @@ class DimensionsOutputSmokeTests(unittest.TestCase):
         self.assertEqual(outputs, (second,))
         self.assertEqual(len(generated_output_objects(self.scene)), 1)
 
+    def test_filled_label_renders_solid_with_open_counters(self):
+        from mathutils import Vector
+        from dimensions.output_geometry import label_fill_strokes
+
+        strokes = label_fill_strokes(
+            "0", Vector((0.0, 0.0, 0.0)), Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)),
+            4.0, 0.02, (1.0, 1.0, 1.0, 1.0),
+        )
+        output = generate_grease_pencil_output(
+            self.scene, GreasePencilOutputSpec("filled-label", strokes, "Filled Label"),
+        )
+        self.created.append(output)
+        drawing = output.data.layers[0].frames[0].drawing
+        self.assertEqual(len(drawing.strokes), len(strokes))
+        for stroke in drawing.strokes:
+            self.assertTrue(stroke.cyclic)
+            self.assertTrue(stroke.hide_stroke)
+            self.assertGreater(stroke.fill_id, 0)
+        self.assertEqual(len({stroke.fill_id for stroke in drawing.strokes}), len(strokes))
+
+        left_edge = min(point[0] for stroke in strokes for point in stroke.points)
+        hidden = [obj for obj in self.scene.objects if obj != output and not obj.hide_render]
+        camera_data = bpy.data.cameras.new("Filled Label Camera")
+        camera_data.type = "ORTHO"
+        camera_data.ortho_scale = 8.0
+        camera = bpy.data.objects.new("Filled Label Camera", camera_data)
+        self.scene.collection.objects.link(camera)
+        world = bpy.data.worlds.new("Filled Label World")
+        world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.0
+        render = self.scene.render
+        original = (
+            self.scene.camera, self.scene.world, render.engine, render.resolution_x,
+            render.resolution_y, render.resolution_percentage, render.filepath,
+            render.film_transparent,
+        )
+        try:
+            for obj in hidden:
+                obj.hide_render = True
+            camera.location = (0.0, 0.0, 8.0)
+            self.scene.camera = camera
+            self.scene.world = world
+            render.engine = "BLENDER_EEVEE"
+            render.resolution_x = render.resolution_y = 200
+            render.resolution_percentage = 100
+            render.film_transparent = False
+            with tempfile.TemporaryDirectory(prefix="dimensions-filled-label-") as directory:
+                render.filepath = os.path.join(directory, "label.png")
+                bpy.ops.render.render(write_still=True)
+                image = bpy.data.images.load(render.filepath, check_existing=False)
+                try:
+                    width, height = image.size
+                    pixels = image.pixels[:]
+                finally:
+                    bpy.data.images.remove(image)
+
+            def brightness(x, y):
+                column = int((x / 8.0 + 0.5) * width)
+                row = int((y / 8.0 + 0.5) * height)
+                return pixels[(row * width + column) * 4]
+
+            self.assertLess(brightness(0.0, 0.0), 0.1, "the inside of 0 must stay open")
+            self.assertGreater(brightness(left_edge + 0.15, 0.0), 0.5, "the ring of 0 must be filled")
+        finally:
+            for obj in hidden:
+                obj.hide_render = False
+            (
+                self.scene.camera, self.scene.world, render.engine, render.resolution_x,
+                render.resolution_y, render.resolution_percentage, render.filepath,
+                render.film_transparent,
+            ) = original
+            bpy.data.objects.remove(camera, do_unlink=True)
+            bpy.data.cameras.remove(camera_data)
+            bpy.data.worlds.remove(world)
+
     def test_output_pipeline_supports_text_strokes(self):
         self.assertTrue(TEXT_TO_STROKE_SUPPORTED)
 

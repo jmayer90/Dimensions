@@ -1,8 +1,9 @@
 """World-space stroke specs for generated linear-dimension output.
 
 This adapter deliberately shares the persistent-anchor and dimension-frame logic
-with the live annotation. It emits dimension linework and legible vector-font
-labels as world-space strokes for the Grease Pencil backend.
+with the live annotation. It emits dimension linework as world-space strokes and
+labels as filled font outlines in the scene's Label Font (Blender's interface
+font by default, as in the viewport) for the Grease Pencil and vector backends.
 """
 
 from dataclasses import dataclass, replace
@@ -15,7 +16,7 @@ from .angle_binding import resolve_angle_source
 from .area_binding import area_label_world, evaluate_area_binding
 from .dimension_geometry import get_angle_world_geometry, get_dimension_world_geometry
 from .grease_pencil_output import GreasePencilOutputSpec, OutputStroke
-from .stroke_font import text_block_dimensions, text_strokes
+from .label_font import scene_label_font, text_block_extent, text_outlines
 from .units import format_area, format_dual_length, format_length
 
 
@@ -128,15 +129,20 @@ def _camera_axes(camera, fallback_x, fallback_y):
     return _readable_axes(x_axis, y_axis)
 
 
-def _text_strokes_at(text, position, text_height, line_width, color, camera=None,
-                     fallback_x=(1.0, 0.0, 0.0), fallback_y=(0.0, 0.0, 1.0)):
-    x_axis, y_axis = _camera_axes(camera, fallback_x, fallback_y)
-    block_width, block_height = text_block_dimensions(text, text_height)
-    origin = Vector(position) + y_axis * (block_height * 0.5 - text_height)
+def label_fill_strokes(text, center, x_axis, y_axis, text_height, line_width, color, font=None):
+    """Return filled label outlines whose inked block is centered on ``center``."""
+    _width, bottom, top = text_block_extent(text, text_height, font)
+    origin = Vector(center) - Vector(y_axis) * ((bottom + top) * 0.5)
     return tuple(
-        OutputStroke(points=polyline, color=color, line_width=line_width)
-        for polyline in text_strokes(text, origin, x_axis, y_axis, text_height, "CENTER")
+        OutputStroke(points=polygon, color=color, line_width=line_width, fill=True)
+        for polygon in text_outlines(text, origin, x_axis, y_axis, text_height, "CENTER", font)
     )
+
+
+def _text_strokes_at(text, position, text_height, line_width, color, camera=None,
+                     fallback_x=(1.0, 0.0, 0.0), fallback_y=(0.0, 0.0, 1.0), font=None):
+    x_axis, y_axis = _camera_axes(camera, fallback_x, fallback_y)
+    return label_fill_strokes(text, position, x_axis, y_axis, text_height, line_width, color, font)
 
 
 def _open_arrow_strokes(point, direction, perpendicular, color, sizing):
@@ -422,6 +428,7 @@ def angle_dimension_label_strokes(context, dimension_object, text_height, line_w
         camera,
         geometry["arc_points_world"][0] - geometry["center_world"],
         geometry["plane_normal_world"],
+        scene_label_font(context.scene),
     )
 
 
@@ -474,6 +481,7 @@ def area_dimension_label_strokes(context, dimension_object, text_height, line_wi
         camera,
         direction,
         Vector((0.0, 0.0, 1.0)),
+        scene_label_font(context.scene),
     )
 
 
@@ -578,7 +586,9 @@ def linear_dimension_label_layout(
     ).normalized()
 
     label = _linear_dimension_label_text(context, props, geometry["value"])
-    block_width, block_height = text_block_dimensions(label, text_height)
+    font = scene_label_font(context.scene)
+    block_width, block_bottom, block_top = text_block_extent(label, text_height, font)
+    block_height = block_top - block_bottom
     half_along = (
         abs(projected.x) * block_width * 0.5
         + abs(projected.y) * block_height * 0.5
@@ -625,14 +635,8 @@ def linear_dimension_label_layout(
                 ),
             )
 
-    first_baseline_offset = block_height * 0.5 - text_height
-    origin = center + y_axis * first_baseline_offset
-
     color = tuple(float(channel) for channel in props.color)
-    strokes = tuple(
-        OutputStroke(points=polyline, color=color, line_width=line_width)
-        for polyline in text_strokes(label, origin, x_axis, y_axis, text_height, "CENTER")
-    )
+    strokes = label_fill_strokes(label, center, x_axis, y_axis, text_height, line_width, color, font)
     return LinearLabelLayout(strokes, dimension_line_strokes)
 
 

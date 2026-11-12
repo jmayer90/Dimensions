@@ -37,7 +37,7 @@ Acceptance checkboxes inside a ticket define its intended scope; they are not ma
 | M1 — Foundation | ✅ Complete | `FND-01` through `FND-10`; expanded `FND-07` background matrix and two-window foreground QA completed in 0.4.2 | — |
 | M2 — Fluency | ✅ Complete | `UX-01`, `UX-08` in 0.3.1; `FND-11`, `UX-02`, `UX-03`, `UX-05`, `UX-07` in 0.4.2; `UX-04`, `UX-06`, `UX-09` in 0.4.3; final foreground QA in the 0.6.0 release; `UX-10` focused toolset in 0.7.0 | — |
 | M3 — Construction | ✅ Complete | `CON-01` in 0.4.3, reworked into movable objects by `UX-10` in 0.7.0; `CON-02`, `CON-03`, `CON-04` withdrawn in 0.7.0 and replaced by `UX-10`'s Offset Guide and grid planes | — |
-| M4 — Output | ✅ Complete | Render/vector output through `OUT-04`; single-sheet `OUT-05` in 0.6.0 | — |
+| M4 — Output | ✅ Complete | Render/vector output through `OUT-04`; single-sheet `OUT-05` in 0.6.0; readable labels and render underlay `OUT-07` in 0.7.2 | — |
 | M5 — Documentation-grade | ✅ Complete | Architectural ticks in 0.3.2; Outside Start placement in 0.4.1; `DIM-04` in 0.4.3; `DIM-01`, `DIM-02`, `DIM-03` withdrawn in 0.7.0 (Chain returned as a Create Dimension mode) | — |
 | M6 — 1.0 gate | 🔍 Release QA | `FND-12`, `OUT-06`, and `FND-13` pass Blender 5.1.2/5.2.2 Linux validation | Supported-platform review and deliberate schema freeze before 1.0 |
 
@@ -102,6 +102,7 @@ Milestone numbers group related work; they are not a strict delivery queue. The 
 | [OUT-03](OUT-03-styles.md) | Named, reusable annotation styles | ✅ Complete | 0.4.2 | M | FND-02 |
 | [OUT-04](OUT-04-angle-area-output.md) | Extend generated output to angle and area annotations | ✅ Complete | 0.4.1 | M | OUT-01 |
 | [OUT-05](OUT-05-drawing-sheet.md) | Single-sheet drawing frame and title block | ✅ Complete | 0.6.0 | M | OUT-02, OUT-03 |
+| [OUT-07](OUT-07-readable-output-and-render-underlay.md) | Readable output labels, Label Font, and render underlay | ✅ Complete | 0.7.2 | M | OUT-02, OUT-05, OUT-06 |
 
 ### M5 — Documentation-grade dimensions
 

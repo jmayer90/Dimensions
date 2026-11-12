@@ -466,6 +466,7 @@ class CADDIM_PT_Output(CADDIM_PT_PanelBase, bpy.types.Panel):
         layout.use_property_split = True
         layout.use_property_decorate = False
         layout.prop(settings, "output_scope")
+        layout.template_ID(settings, "label_font", open="font.open", text="Label Font")
         grease_pencil = layout.box()
         grease_pencil.label(text="Grease Pencil", icon="GREASEPENCIL")
         grease_pencil.prop(settings, "output_sizing_mode")
@@ -489,6 +490,7 @@ class CADDIM_PT_Output(CADDIM_PT_PanelBase, bpy.types.Panel):
         vector.prop(settings, "vector_line_width_mm")
         vector.prop(settings, "vector_text_height_mm")
         vector.prop(settings, "vector_arrow_size_mm")
+        vector.prop(settings, "vector_include_render")
         sheet = vector.box()
         sheet.label(text="Drawing Sheet", icon="ALIGN_JUSTIFY")
         sheet.prop(settings, "sheet_border_enabled")

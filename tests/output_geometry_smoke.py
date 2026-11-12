@@ -16,7 +16,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 import dimensions
 from dimensions import output_geometry
 from dimensions.anchors import set_world_anchor
-from dimensions.stroke_font import text_strokes
+from dimensions.label_font import text_outlines
 from dimensions.area_binding import bind_area_face_indices
 from dimensions.collections import create_dimension_object
 from dimensions.output_geometry import (
@@ -271,11 +271,11 @@ class DimensionsOutputGeometrySmokeTests(unittest.TestCase):
     def _label_text_axes(self, build_label):
         captured = []
 
-        def capturing_text_strokes(text, origin, x_axis, y_axis, height, align="CENTER"):
+        def capturing_text_outlines(text, origin, x_axis, y_axis, height, align="CENTER", font=None):
             captured.append((Vector(x_axis), Vector(y_axis)))
-            return text_strokes(text, origin, x_axis, y_axis, height, align)
+            return text_outlines(text, origin, x_axis, y_axis, height, align, font)
 
-        with patch.object(output_geometry, "text_strokes", capturing_text_strokes):
+        with patch.object(output_geometry, "text_outlines", capturing_text_outlines):
             build_label()
         self.assertTrue(captured)
         return captured[-1]

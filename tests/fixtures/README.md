@@ -40,6 +40,17 @@ blender --background --factory-startup --python scripts/create_schema_v15_fixtur
 0.6 and 0.7 objects on the fly to check that appended, linked, and shared objects carry
 their own schema stamp and are converted once, never twice.
 
+The schema-v16 fixture registers the retained 0.7.1 archive and saves a styled linear
+dimension, a guide line, a guide point, and non-default vector-export and sheet settings:
+
+```bash
+blender --background --factory-startup --python scripts/create_schema_v16_fixture.py
+```
+
+`tests/blender_lifecycle.py` verifies that schema v17 adds the Label Font and Include Render
+settings without touching anything else, and that 0.7 objects appended into a v17 scene are
+restamped rather than converted again.
+
 The settings-only fixture uses the retained 0.4.2 archive and contains a custom
 style and scene settings, but no Dimensions objects:
 

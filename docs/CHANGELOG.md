@@ -2,6 +2,17 @@
 
 All notable user-visible changes are recorded here. Versions before 0.2.0 were rapid pre-release iteration and are summarized rather than listed individually.
 
+## 0.7.2 — Unreleased
+
+- **Dimensions were missing from SVG and PDF exports.** Annotations default to white, and export copied that color onto white paper, so the dimensions were in the file but invisible while the border and title block showed. Colors too light to read on paper (luminance 0.6 or more, including the default white) now print black; darker colors keep their color and opacity. Over a dark Include Render image, colors are kept as chosen.
+- **Readable output labels.** Grease Pencil output, SVG, PDF, and the title block drew text in a bundled single-line technical font with seven-segment digits and all-capital letters. Labels are now filled outlines from Blender's own font engine, in the same font the viewport overlay uses by default — Blender's interface font, Inter, or the custom Interface Font set in Preferences — with lowercase kept and the insides of letters such as `0`, `8`, and `B` left open.
+- **Label Font.** **Output ▸ Label Font** picks any font loaded in Blender for generated output, SVG/PDF labels, and the title block. Leave it empty to match the viewport. The live viewport overlay keeps Blender's interface font.
+- **Include Render.** A new option under **Scale-Correct SVG / PDF** renders the active camera with the scene's own render settings and places the image exactly under the exported dimensions, so a drawing can show the model as well as its annotations. Export waits for the render, so a slow engine makes export slow; Dimensions' generated Grease Pencil output is hidden from that render, and every render setting the export touches is restored.
+- Grease Pencil output keeps each annotation's own color, because Dimensions cannot know what the render will be drawn over. The README now says to set a dark style color before generating output for light scenes, where the default white disappears.
+- Exporting 100 labeled annotations with a drawing sheet takes 0.52 s on Windows Blender 5.1.2 with the interface font (0.084 s with the old stroke font), well inside the 5 s budget.
+- Schema v17 adds the Label Font and Include Render settings; older files open with the interface font and Include Render off. Objects appended from a 0.7 file into a newer scene are no longer at risk of a second 0.7 conversion.
+- This is a patch release: the new settings are additive and older files keep their behavior. Regenerated Grease Pencil output and new exports use the new labels.
+
 ## 0.7.1 — October 2, 2026
 
 - The **Selected** panel showed inherited decimal style values with single-precision noise, such as `Line Width: inherited 1.600000023841858`. They now read as entered, such as `1.6`.
