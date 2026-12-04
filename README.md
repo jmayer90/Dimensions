@@ -19,7 +19,7 @@ Dimensions gives you persistent, editable annotations that stay attached to your
 - **Presentation control** — named styles, endpoint marks, extension gaps and overshoot, dual units, label placement, prefixes, suffixes, tolerances, and per-annotation overrides.
 - **Annotation Manager** to search, filter, select, frame, rename, hide, isolate, restyle, delete, and repair annotations and guides.
 - **Renderable output** as Grease Pencil strokes for EEVEE or Cycles, plus **scale-correct SVG and PDF** drawings with an optional border and title block.
-- **A viewport HUD** showing selected-mesh dimensions and evaluated volume.
+- **A viewport HUD** showing selected-mesh dimensions and evaluated volume, with **Export Sizes** to save them as a cutting list.
 
 Annotations are ordinary Blender objects in dedicated `Dimensions` and `Construction Guides` collections, so they select, undo, save, and link like anything else in your scene.
 
@@ -41,6 +41,8 @@ Open the 3D Viewport sidebar with `N` and choose the **Dimensions** tab. From to
 - **Snap Targets**, global settings, and named styles, collapsed by default.
 
 Every button has a tooltip. While a tool runs, a small badge in the lower-left corner names the tool and the next step, and Blender's status bar lists the keys.
+
+Dimensions draws in a viewport only while that viewport's **Show Overlays** is on, so a render-preview window with overlays off stays clean. A tool you run there still shows its preview.
 
 To select an annotation by clicking it, use **Dimensions Selection** in the 3D View toolbar. Guide points, lines, and planes are ordinary objects, so the normal select tool works on them too.
 
@@ -101,6 +103,8 @@ The manager lists every dimension, measurement, and guide. Type in the search bo
 **Renderable output:** open **Output**, choose Selected or Visible annotations, choose Camera Relative or World Scale sizing, and click **Generate Grease Pencil Output**. Generated objects go in the scene-owned `Dimensions Output` collection and are replaced on regeneration, so hand edits to them are disposable. Fallback and Needs Repair annotations are skipped. Generated strokes render in each annotation's own color, so the default white disappears against a light background; set **Global Dimension Style ▸ Color** (or a named style's color) to a dark color before generating for light scenes.
 
 **Label Font:** labels in generated output, SVG, PDF, and the title block use the same font as the viewport — Blender's interface font, Inter unless you set a custom Interface Font in Preferences — as filled outlines. Pick any loaded font under **Output ▸ Label Font** to change it, or leave it empty for the default. Text Height is the height of a capital letter.
+
+**Export Sizes:** select mesh objects and click **Export Sizes** in the **Selected Mesh Size HUD** panel to save each object's name, Length, Width, and Thickness (and Volume, when Show Volume is on) to a tab-separated `.txt` file in your display units. It includes every selected mesh, not only the six the HUD shows, and pastes straight into a spreadsheet.
 
 **Scale-correct vector export:** set an active orthographic camera framing the region to export. Choose A4, A3, or US Letter, portrait or landscape, and a scale denominator — `10` means 1:10. Set physical line weight, text height, and endpoint size in millimetres, optionally enable the **Drawing Sheet** border and title block, then **Export SVG** or **Export PDF**. **Fit Scale to Camera** chooses a scale that fits the printable area. Turn on **Include Render** to render the camera with your scene's render settings and place the image under the dimensions, so the drawing shows the model too. Annotation colors too light to read on white paper, such as the default white, print black; over a dark render they keep their color.
 

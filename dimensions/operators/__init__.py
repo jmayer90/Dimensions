@@ -6,6 +6,7 @@ from .construction_tools import classes as construction_classes
 from .measure import CADDIM_OT_Measure, CADDIM_OT_PersistentMeasure
 from .generate_output import DIMENSIONS_OT_GenerateOutput
 from .export_vector import classes as vector_export_classes
+from .export_mesh_sizes import classes as mesh_size_export_classes
 from .reattach_anchor import CADDIM_OT_ReattachAnchor
 from .style import classes as style_classes
 from .annotation_manager import classes as annotation_manager_classes
@@ -25,6 +26,7 @@ classes = (
     CADDIM_OT_PersistentMeasure,
     DIMENSIONS_OT_GenerateOutput,
     *vector_export_classes,
+    *mesh_size_export_classes,
     *construction_classes,
     CADDIM_OT_ReattachAnchor,
     *selection_annotation_classes,

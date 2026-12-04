@@ -684,6 +684,7 @@ class CADDIM_PT_MeshSizeHUD(CADDIM_PT_PanelBase, bpy.types.Panel):
             layout.prop(settings, "hud_corner")
             layout.prop(settings, "hud_padding_horizontal")
             layout.prop(settings, "hud_padding_vertical")
+        layout.operator("dimensions.export_mesh_sizes", icon="EXPORT")
 
 
 def _anchor_description(anchor):

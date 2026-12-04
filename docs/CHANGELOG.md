@@ -2,7 +2,14 @@
 
 All notable user-visible changes are recorded here. Versions before 0.2.0 were rapid pre-release iteration and are summarized rather than listed individually.
 
-## 0.7.2 — Unreleased
+## 0.8.0 — December 4, 2026
+
+This is a minor release under versioning trigger 3: **Export Sizes** turns the Selected Mesh Size HUD into a cutting-list file, a new kind of output beyond annotations and drawings. Saved data is unchanged; there is no schema change and no migration.
+
+- **Export Sizes** ([#3](https://github.com/jmayer90/Dimensions/issues/3)). A new button in the **Selected Mesh Size HUD** panel saves the name, Length, Width, and Thickness of every selected mesh object to a tab-separated `.txt` file, in the same display units and precision the HUD shows. It includes all selected meshes, not only the six the HUD has room for, adds a Volume column when **Show Volume** is on, and skips annotations and guides. The file reads as plain text and pastes or opens straight into a spreadsheet as a cutting list. Length, Width, and Thickness are the object's bounding-box dimensions sorted largest first, as in the HUD.
+- **Dimensions follow each viewport's Show Overlays** ([#4](https://github.com/jmayer90/Dimensions/issues/4)). Saved dimensions, angles, areas, measurements, guides, selection handles, and the Selected Mesh Size HUD drew in every 3D Viewport, including a render-preview window with overlays turned off. They now draw only where that viewport's **Show Overlays** is on, and cannot be click-selected where they are hidden. A tool you run in a viewport with overlays off still shows its preview and corner badge there.
+
+## 0.7.2 — November 12, 2026
 
 - **Dimensions were missing from SVG and PDF exports.** Annotations default to white, and export copied that color onto white paper, so the dimensions were in the file but invisible while the border and title block showed. Colors too light to read on paper (luminance 0.6 or more, including the default white) now print black; darker colors keep their color and opacity. Over a dark Include Render image, colors are kept as chosen.
 - **Readable output labels.** Grease Pencil output, SVG, PDF, and the title block drew text in a bundled single-line technical font with seven-segment digits and all-capital letters. Labels are now filled outlines from Blender's own font engine, in the same font the viewport overlay uses by default — Blender's interface font, Inter, or the custom Interface Font set in Preferences — with lowercase kept and the insides of letters such as `0`, `8`, and `B` left open.
