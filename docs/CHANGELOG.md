@@ -2,7 +2,7 @@
 
 All notable user-visible changes are recorded here. Versions before 0.2.0 were rapid pre-release iteration and are summarized rather than listed individually.
 
-## 0.8.0 — Unreleased
+## 0.8.0 — December 4, 2026
 
 This is a minor release under versioning trigger 3: **Export Sizes** turns the Selected Mesh Size HUD into a cutting-list file, a new kind of output beyond annotations and drawings. Saved data is unchanged; there is no schema change and no migration.
 
