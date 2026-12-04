@@ -24,7 +24,6 @@ from .dimension_geometry import (
 )
 from .properties import (
     is_dimension_object,
-    is_guide_object,
     is_read_only_dimensions_object,
     resolve_dimension_style,
 )
@@ -33,11 +32,8 @@ from .collections import iter_scene_role_objects
 from .construction import construction_segment_world, guide_point_world, guide_segment_world
 from .snapping import find_nearest_guide_point, guide_is_visible
 from .scene_sync import register_scene_sync, unregister_scene_sync
-from .units import format_area, format_dual_length, format_length, format_volume
-from .volume import (
-    VOLUME_APPROXIMATE,
-    get_mesh_volume,
-)
+from .mesh_size_report import formatted_size, formatted_volume, selected_size_objects
+from .units import format_area, format_dual_length, format_length
 from .viewport_state import (
     clear_all_states,
     clear_state,
@@ -415,6 +411,17 @@ def _build_angle_geometry(context, props):
     })
 
 
+def viewport_overlays_shown(context):
+    """Return whether the viewport being drawn or clicked has Show Overlays on.
+
+    Saved annotations, guides, handles, and the Selected Mesh Size HUD follow
+    each viewport's own Show Overlays toggle, so a render-preview viewport with
+    overlays off stays clean. A tool running in that viewport still previews.
+    """
+    overlay = getattr(getattr(context, "space_data", None), "overlay", None)
+    return overlay is None or bool(getattr(overlay, "show_overlays", True))
+
+
 def draw_dimensions():
     context = bpy.context
 
@@ -430,29 +437,18 @@ def draw_dimensions():
     preview_state = get_state("DIMENSION", context)
     guide_preview_state = get_state("GUIDE", context)
     measure_state = get_state("MEASURE", context)
+    overlays_shown = viewport_overlays_shown(context)
+    if not overlays_shown and preview_state is None and guide_preview_state is None and measure_state is None:
+        return
     shader = gpu.shader.from_builtin("UNIFORM_COLOR")
     gpu.state.blend_set("ALPHA")
     gpu.state.line_width_set(DEFAULT_LINE_WIDTH)
 
     try:
-        batcher = SegmentBatcher(shader)
-        for obj in iter_scene_role_objects(context.scene, "DIMENSIONS"):
-            if not is_dimension_object(obj):
-                continue
+        if overlays_shown:
+            _draw_saved_dimensions(context, shader)
 
-            props = obj.dimension_props
-            if not props.visible or not _object_visible_in_viewport(context, obj):
-                continue
-
-            geometry = get_cached_dimension_geometry(context, obj)
-            if geometry is None:
-                continue
-
-            color = geometry["selected_color"] if obj.select_get() else geometry["color"]
-            _collect_dimension_geometry(context, batcher, geometry, color, geometry["precision"])
-        batcher.flush()
-
-        if preview_state is None or preview_state.get("state") != "HANDLE_DRAG":
+        if overlays_shown and (preview_state is None or preview_state.get("state") != "HANDLE_DRAG"):
             _draw_selected_annotation_handles(context, shader)
 
         if preview_state is not None:
@@ -468,13 +464,32 @@ def draw_dimensions():
             if interaction_state is not None:
                 _draw_interaction_status(interaction_state)
 
-        _draw_persistent_guide_points(context, shader)
-        _draw_persistent_measurements(context)
-
-        _draw_selected_object_overlay(context)
+        if overlays_shown:
+            _draw_persistent_guide_points(context, shader)
+            _draw_persistent_measurements(context)
+            _draw_selected_object_overlay(context)
     finally:
         gpu.state.line_width_set(1.0)
         gpu.state.blend_set("NONE")
+
+
+def _draw_saved_dimensions(context, shader):
+    batcher = SegmentBatcher(shader)
+    for obj in iter_scene_role_objects(context.scene, "DIMENSIONS"):
+        if not is_dimension_object(obj):
+            continue
+
+        props = obj.dimension_props
+        if not props.visible or not _object_visible_in_viewport(context, obj):
+            continue
+
+        geometry = get_cached_dimension_geometry(context, obj)
+        if geometry is None:
+            continue
+
+        color = geometry["selected_color"] if obj.select_get() else geometry["color"]
+        _collect_dimension_geometry(context, batcher, geometry, color, geometry["precision"])
+    batcher.flush()
 
 
 def draw_world_guides():
@@ -490,11 +505,16 @@ def draw_world_guides():
         return
 
     guide_preview_state = get_state("GUIDE", context)
+    overlays_shown = viewport_overlays_shown(context)
+    if not overlays_shown and not any(
+        get_state(kind, context) is not None for kind in ("DIMENSION", "GUIDE", "MEASURE")
+    ):
+        return
     shader = gpu.shader.from_builtin("UNIFORM_COLOR")
     gpu.state.blend_set("ALPHA")
 
     try:
-        _draw_construction_guides(context, shader)
+        _draw_construction_guides(context, shader, show_saved=overlays_shown)
         _draw_tool_snap_highlights(context, shader)
         if guide_preview_state is not None:
             _draw_guide_preview_world(context, shader, guide_preview_state)
@@ -513,7 +533,7 @@ def _axis_endpoint(start_world, end_world, axis):
     return end_world
 
 
-def _draw_construction_guides(context, shader):
+def _draw_construction_guides(context, shader, show_saved=True):
     settings = getattr(context.scene, "dimensions_settings", None)
     if settings is None or not settings.show_construction_guides:
         return
@@ -521,7 +541,8 @@ def _draw_construction_guides(context, shader):
 
     batcher = SegmentBatcher(shader)
     selected_color = tuple(settings.selected_dimension_color)
-    for obj in iter_scene_role_objects(context.scene, "GUIDES"):
+    saved_guides = iter_scene_role_objects(context.scene, "GUIDES") if show_saved else ()
+    for obj in saved_guides:
         if not guide_is_visible(context, obj):
             continue
         kind = getattr(obj.guide_props, "kind", "GUIDE")
@@ -1308,10 +1329,7 @@ def _draw_selected_object_overlay(context):
     if settings is None or not settings.show_selected_object_overlay:
         return
 
-    selected_mesh_objects = [
-        obj for obj in context.selected_objects
-        if obj.type == "MESH" and not is_dimension_object(obj) and not is_guide_object(obj)
-    ]
+    selected_mesh_objects = selected_size_objects(context)
     if not selected_mesh_objects:
         return
 
@@ -1325,21 +1343,10 @@ def _draw_selected_object_overlay(context):
         if settings.show_overlay_object_name:
             lines.append((obj.name, header_color))
 
-        dims = sorted((obj.dimensions.x, obj.dimensions.y, obj.dimensions.z), reverse=True)
-        label = (
-            f"Length {format_length(context, dims[0], 3)}   "
-            f"Width {format_length(context, dims[1], 3)}   "
-            f"Thickness {format_length(context, dims[2], 3)}"
-        )
-        lines.append((label, text_color))
+        length, width, thickness = formatted_size(context, obj)
+        lines.append((f"Length {length}   Width {width}   Thickness {thickness}", text_color))
         if settings.show_overlay_volume:
-            volume, status = get_mesh_volume(obj, depsgraph)
-            if volume is None:
-                volume_label = "Volume N/A"
-            else:
-                approximation = "~" if status == VOLUME_APPROXIMATE else ""
-                volume_label = f"Volume {approximation}{format_volume(context, volume, 3)}"
-            lines.append((volume_label, text_color))
+            lines.append((f"Volume {formatted_volume(context, obj, depsgraph)}", text_color))
 
     is_right = settings.hud_corner in {"BOTTOM_RIGHT", "TOP_RIGHT"}
     is_top = settings.hud_corner in {"TOP_LEFT", "TOP_RIGHT"}
@@ -1360,6 +1367,8 @@ def _draw_selected_object_overlay(context):
 
 
 def find_dimension_hit(context, mouse_x, mouse_y, threshold=None):
+    if not viewport_overlays_shown(context):
+        return None
     if threshold is None:
         threshold = get_preferences(context).selection_pixel_threshold
     mouse = Vector((mouse_x, mouse_y))
@@ -1421,6 +1430,8 @@ def selected_annotation_handles(context):
 
 
 def find_annotation_handle_hit(context, mouse_x, mouse_y, threshold=11.0):
+    if not viewport_overlays_shown(context):
+        return None
     mouse = Vector((mouse_x, mouse_y))
     best = None
     for handle in selected_annotation_handles(context):
@@ -1467,6 +1478,8 @@ def _annotation_handle_segments(kind, position, size=7.0):
 
 
 def find_guide_hit(context, mouse_x, mouse_y, threshold=None):
+    if not viewport_overlays_shown(context):
+        return None
     if threshold is None:
         threshold = get_preferences(context).selection_pixel_threshold
     snap = find_nearest_guide_point(context, mouse_x, mouse_y, threshold)

@@ -3545,6 +3545,132 @@ class DimensionsBindingRegressionTests(unittest.TestCase):
         self.assertAlmostEqual(degrees(source["value"]), 45.0, places=4)
 
 
+def _viewport_context(show_overlays):
+    return SimpleNamespace(
+        area=SimpleNamespace(type="VIEW_3D"),
+        region=SimpleNamespace(type="WINDOW", width=800, height=600),
+        region_data=SimpleNamespace(),
+        space_data=SimpleNamespace(overlay=SimpleNamespace(show_overlays=show_overlays)),
+        scene=bpy.context.scene,
+        window=None,
+    )
+
+
+class DimensionsViewportOverlayTests(unittest.TestCase):
+    """Issue #4: annotations and the HUD follow each viewport's Show Overlays."""
+
+    def test_overlay_toggle_is_read_per_viewport(self):
+        self.assertTrue(drawing.viewport_overlays_shown(_viewport_context(True)))
+        self.assertFalse(drawing.viewport_overlays_shown(_viewport_context(False)))
+        self.assertTrue(drawing.viewport_overlays_shown(SimpleNamespace(space_data=None)))
+
+    def test_hidden_overlays_draw_nothing_without_a_running_tool(self):
+        context = _viewport_context(False)
+        failing_gpu = SimpleNamespace(shader=SimpleNamespace(
+            from_builtin=lambda *_args: self.fail("nothing may draw with overlays off"),
+        ))
+        with (
+            patch.object(drawing, "bpy", SimpleNamespace(context=context)),
+            patch.object(drawing, "gpu", failing_gpu),
+            patch.object(drawing, "get_state", return_value=None),
+        ):
+            drawing.draw_dimensions()
+            drawing.draw_world_guides()
+
+    def test_hidden_overlays_keep_tool_preview_but_skip_saved_annotations_and_hud(self):
+        context = _viewport_context(False)
+        calls = []
+        fake_gpu = SimpleNamespace(
+            shader=SimpleNamespace(from_builtin=lambda *_args: object()),
+            state=SimpleNamespace(blend_set=lambda *_args: None, line_width_set=lambda *_args: None),
+        )
+        preview = {"state": "PLACING"}
+        with (
+            patch.object(drawing, "bpy", SimpleNamespace(context=context)),
+            patch.object(drawing, "gpu", fake_gpu),
+            patch.object(drawing, "get_state", side_effect=lambda kind, _context: preview if kind == "DIMENSION" else None),
+            patch.object(drawing, "_draw_preview", side_effect=lambda *_args: calls.append("preview")),
+            patch.object(drawing, "_draw_interaction_status", side_effect=lambda *_args: calls.append("status")),
+            patch.object(drawing, "_draw_saved_dimensions", side_effect=lambda *_args: calls.append("saved")),
+            patch.object(drawing, "_draw_selected_annotation_handles", side_effect=lambda *_args: calls.append("handles")),
+            patch.object(drawing, "_draw_persistent_guide_points", side_effect=lambda *_args: calls.append("guides")),
+            patch.object(drawing, "_draw_persistent_measurements", side_effect=lambda *_args: calls.append("measurements")),
+            patch.object(drawing, "_draw_selected_object_overlay", side_effect=lambda *_args: calls.append("hud")),
+        ):
+            drawing.draw_dimensions()
+            self.assertEqual(calls, ["preview", "status"])
+            calls.clear()
+            context.space_data.overlay.show_overlays = True
+            drawing.draw_dimensions()
+            self.assertEqual(calls, ["saved", "handles", "preview", "status", "guides", "measurements", "hud"])
+
+    def test_hidden_overlays_make_annotations_unclickable(self):
+        context = _viewport_context(False)
+        self.assertIsNone(drawing.find_dimension_hit(context, 0, 0))
+        self.assertIsNone(drawing.find_guide_hit(context, 0, 0))
+        self.assertIsNone(drawing.find_annotation_handle_hit(context, 0, 0))
+
+
+class DimensionsMeshSizeExportTests(unittest.TestCase):
+    """Issue #3: Export Sizes writes the HUD's values to a text file."""
+
+    def setUp(self):
+        self.created = []
+        for obj in bpy.context.selected_objects:
+            obj.select_set(False)
+        self.directory = Path(bpy.app.tempdir or ".") / "dimensions_size_export"
+        self.directory.mkdir(parents=True, exist_ok=True)
+
+    def tearDown(self):
+        for obj in self.created:
+            if obj.name in bpy.data.objects:
+                mesh = obj.data if obj.type == "MESH" else None
+                bpy.data.objects.remove(obj, do_unlink=True)
+                if mesh is not None and mesh.users == 0:
+                    bpy.data.meshes.remove(mesh)
+
+    def _board(self, name, scale):
+        bpy.ops.mesh.primitive_cube_add(size=1.0)
+        obj = bpy.context.object
+        obj.name = name
+        obj.scale = scale
+        self.created.append(obj)
+        return obj
+
+    def test_export_writes_every_selected_mesh_with_hud_values(self):
+        from dimensions.mesh_size_report import formatted_size
+
+        boards = [self._board(f"Board {index}", (0.018, 0.6, 1.2)) for index in range(8)]
+        annotation = create_dimension_object(bpy.context, "DIM Excluded")
+        self.created.append(annotation)
+        bpy.context.view_layer.update()
+        for obj in (*boards, annotation):
+            obj.select_set(True)
+
+        filepath = self.directory / "sizes.txt"
+        result = bpy.ops.dimensions.export_mesh_sizes(filepath=str(filepath))
+
+        self.assertEqual(result, {"FINISHED"})
+        lines = filepath.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[0].split("\t")[:4], ["Object", "Length", "Width", "Thickness"])
+        self.assertEqual(len(lines), 1 + len(boards), "all selected meshes, not only the HUD's first six")
+        rows = {line.split("\t")[0]: line.split("\t")[1:4] for line in lines[1:]}
+        self.assertNotIn(annotation.name, rows)
+        self.assertEqual(rows["Board 0"], list(formatted_size(bpy.context, boards[0])))
+        self.assertAlmostEqual(sorted(boards[0].dimensions, reverse=True)[0], 1.2, places=5)
+
+    def test_export_needs_a_selected_mesh(self):
+        self.assertFalse(bpy.ops.dimensions.export_mesh_sizes.poll())
+
+    def test_export_cells_never_split_columns(self):
+        from dimensions.mesh_size_report import size_report_text
+
+        board = self._board("Odd\tName", (1.0, 1.0, 1.0))
+        bpy.context.view_layer.update()
+        text = size_report_text(bpy.context, [board])
+        self.assertEqual([len(line.split("\t")) for line in text.splitlines()], [4, 4])
+
+
 def main():
     dimensions.register()
     try:
@@ -3565,6 +3691,8 @@ def main():
                 DimensionsTransientMeasurementTests,
                 DimensionsPackagingTests,
                 DimensionsBindingRegressionTests,
+                DimensionsViewportOverlayTests,
+                DimensionsMeshSizeExportTests,
             )
         )
         result = unittest.TextTestRunner(verbosity=2).run(suite)

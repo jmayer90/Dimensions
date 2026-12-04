@@ -28,6 +28,7 @@ AREA_BASE_MESH_REQUIRED = "Choose a face on an object without modifiers"
 AREA_SINGLE_OBJECT_REQUIRED = "Choose faces from one object for each Area annotation"
 AREA_SOURCE_INVALID = "Repair the Area source, then create or move its label"
 DIFFERENT_END_POINT_REQUIRED = "Choose a different end point"
+SELECT_MESH_OBJECTS_TO_EXPORT = "Select one or more mesh objects to export their sizes"
 TYPED_DISTANCE_DIRECTION_REQUIRED = "Move the pointer toward the end point to give the distance a direction"
 DIMENSION_OFFSET_PLANE_REQUIRED = "Adjust the view and choose two distinct points before placing the dimension"
 GUIDE_DIRECTION_DISTANCE_REQUIRED = "Choose a direction and a non-zero guide distance"
@@ -188,6 +189,14 @@ def exported_vector(format_label, exported, skipped=0, outside=0):
     if outside:
         message += f"; {outside} annotation(s) lie outside the camera frame"
     return message
+
+
+def exported_mesh_sizes(count, filename):
+    return f"Exported sizes of {count} mesh object(s) to {filename}"
+
+
+def mesh_size_export_failed(detail):
+    return f"Size export failed: {detail}"
 
 
 def vector_export_failed(detail):

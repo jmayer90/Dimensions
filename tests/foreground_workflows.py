@@ -651,6 +651,54 @@ def dense_mesh_redraw():
     press("ESC")
 
 
+def _hud_draws_with_overlays(show_overlays):
+    """Redraw the viewport and return (handler saw overlays off, HUD drew)."""
+    from dimensions import drawing
+
+    _window, area, _region = view3d()
+    area.spaces.active.overlay.show_overlays = show_overlays
+    seen = {"hidden": False, "hud": 0}
+    original_gate = drawing.viewport_overlays_shown
+    original_hud = drawing._draw_selected_object_overlay
+
+    def gate(context):
+        shown = original_gate(context)
+        seen["hidden"] = seen["hidden"] or not shown
+        return shown
+
+    def hud(context):
+        seen["hud"] += 1
+        return original_hud(context)
+
+    drawing.viewport_overlays_shown = gate
+    drawing._draw_selected_object_overlay = hud
+    try:
+        with viewport_override():
+            bpy.ops.wm.redraw_timer(type="DRAW", iterations=3)
+    finally:
+        drawing.viewport_overlays_shown = original_gate
+        drawing._draw_selected_object_overlay = original_hud
+        area.spaces.active.overlay.show_overlays = True
+    return seen
+
+
+@step
+def overlay_toggle_hides_hud():
+    settings = bpy.context.scene.dimensions_settings
+    settings.show_selected_object_overlay = True
+    dense = bpy.data.objects[VALUES["dense"]]
+    for obj in bpy.context.selected_objects:
+        obj.select_set(False)
+    dense.select_set(True)
+    bpy.context.view_layer.objects.active = dense
+
+    hidden = _hud_draws_with_overlays(False)
+    report("viewport with Show Overlays off draws no Selected Mesh Size HUD",
+           hidden["hidden"] and hidden["hud"] == 0, hidden)
+    shown = _hud_draws_with_overlays(True)
+    report("viewport with Show Overlays on draws the HUD", shown["hud"] > 0, shown)
+
+
 @step
 def finish():
     failed = [name for name, passed in RESULTS.items() if not passed]
