@@ -103,6 +103,10 @@ class DimensionsOutputSmokeTests(unittest.TestCase):
         self.assertEqual(outputs, (second,))
         self.assertEqual(len(generated_output_objects(self.scene)), 1)
 
+    @unittest.skipIf(
+        os.environ.get("DIMENSIONS_SKIP_RENDER_TESTS") == "1",
+        "GPU render engines are unavailable on this runner",
+    )
     def test_filled_label_renders_solid_with_open_counters(self):
         from mathutils import Vector
         from dimensions.output_geometry import label_fill_strokes

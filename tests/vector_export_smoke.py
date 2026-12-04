@@ -1,5 +1,6 @@
 """Focused OUT-02 physical-scale SVG and PDF export checks."""
 
+import os
 import sys
 import tempfile
 import unittest
@@ -548,6 +549,10 @@ class DimensionsVectorExportTests(unittest.TestCase):
 
         return restore
 
+    @unittest.skipIf(
+        os.environ.get("DIMENSIONS_SKIP_RENDER_TESTS") == "1",
+        "GPU render engines are unavailable on this runner",
+    )
     def test_include_render_places_the_camera_render_under_the_frame(self):
         self._dimension("DIM Render Underlay")
         self.camera.data.ortho_scale = 1.0
