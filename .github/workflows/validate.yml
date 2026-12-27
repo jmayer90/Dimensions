@@ -24,7 +24,8 @@ jobs:
       # Let every combination report; one refused download must not hide the rest.
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        # No macOS: GitHub often has no free runner, which blocked merges and releases.
+        os: [windows-latest, ubuntu-latest]
         # Each version also needs its archives in scripts/blender_checksums.txt.
         blender: ["5.1.2", "5.2.1", "5.3.0"]
     steps:
@@ -61,12 +62,12 @@ jobs:
         shell: powershell
         env:
           # Hosted Windows runners expose no stable WGL device; Blender can crash
-          # before returning an unsupported-engine result. Linux and macOS retain
-          # the Eevee/Cycles render assertions while Windows runs every other gate.
+          # before returning an unsupported-engine result. Linux retains the
+          # Eevee/Cycles render assertions while Windows runs every other gate.
           DIMENSIONS_SKIP_RENDER_TESTS: "1"
         run: powershell -ExecutionPolicy Bypass -File scripts\validate.ps1 -Blender "$env:BLENDER"
-      - name: Validate (Linux and macOS)
-        if: runner.os != 'Windows'
+      - name: Validate (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: scripts/validate.sh --blender "$BLENDER"
       - name: Select validated extension package

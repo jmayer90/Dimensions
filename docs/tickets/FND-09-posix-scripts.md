@@ -1,7 +1,7 @@
 # FND-09 — Cross-platform build and validate scripts
 
 **Milestone:** M1 Foundation
-**Status:** ✅ Complete — delivered in 0.3.0.
+**Status:** ✅ Complete — delivered in 0.3.0. CI dropped its macOS jobs in December 2026 because GitHub often had no free Mac runner; the POSIX scripts still support macOS.
 **Effort:** S
 **Depends on:** —
 **Version impact:** Patch.

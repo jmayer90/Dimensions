@@ -56,9 +56,9 @@ To run one suite directly:
 blender --background --factory-startup --python tests\blender_smoke.py
 ```
 
-Tests run inside Blender because nearly everything here depends on `bpy`. CI covers Blender 5.1.2, 5.2.1, and 5.3.0 on Windows, Linux, and macOS. It runs on every pull request, on every push to `main`, and before each release. Each matrix job retains only the current manifest version's validated archive; historical archives under `builds/` are not duplicated into CI artifacts.
+Tests run inside Blender because nearly everything here depends on `bpy`. CI covers Blender 5.1.2, 5.2.1, and 5.3.0 on Windows and Linux. macOS is not tested automatically, because GitHub often has no free Mac runner; fix macOS problems as they are reported. CI runs on every pull request, on every push to `main`, and before each release. Each matrix job retains only the current manifest version's validated archive; historical archives under `builds/` are not duplicated into CI artifacts.
 
-`scripts/ci_install_blender.sh` installs Blender on the CI runners. `download.blender.org` sometimes refuses them, so it retries, falls back to mirrors, and checks every archive against `scripts/blender_checksums.txt`. To test another Blender version, add it to the matrix in `.github/workflows/validate.yml` and add its three archives' published SHA-256 values to that file.
+`scripts/ci_install_blender.sh` installs Blender on the CI runners. `download.blender.org` sometimes refuses them, so it retries, falls back to mirrors, and checks every archive against `scripts/blender_checksums.txt`. To test another Blender version, add it to the matrix in `.github/workflows/validate.yml` and add its two archives' published SHA-256 values to that file.
 
 `validate.ps1` and `validate.sh` accept an explicit Blender executable path; on POSIX systems the script falls back to `blender` on `PATH`.
 
@@ -136,7 +136,7 @@ git tag v0.4.0
 git push origin v0.4.0
 ```
 
-The workflow refuses to publish if the tag does not match the manifest version, if the changelog has no section for it, or if that section is still marked Unreleased. It then runs the full validation suite on every supported operating system and Blender version, publishes only if all of them pass, and attaches the archive the Linux Blender 5.2.1 job produced, so the released ZIP is the one that was tested rather than a separate build. Release notes come from that changelog section.
+The workflow refuses to publish if the tag does not match the manifest version, if the changelog has no section for it, or if that section is still marked Unreleased. It then runs the full validation suite on Windows and Linux with every Blender version in the matrix, publishes only if all of them pass, and attaches the archive the Linux Blender 5.2.1 job produced, so the released ZIP is the one that was tested rather than a separate build. Release notes come from that changelog section.
 
 The version-changing commit must also contain the validated archive under `builds/`, as described in [Building](#building). The checked-in archive is a durable snapshot for the commit; the tagged release asset remains the archive produced and tested by the release workflow.
 

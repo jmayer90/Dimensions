@@ -20,7 +20,6 @@ attempts=3
 
 case "${RUNNER_OS:?RUNNER_OS is not set}" in
     Linux) platform="linux-x64.tar.xz" ;;
-    macOS) platform="macos-arm64.dmg" ;;
     Windows) platform="windows-x64.zip" ;;
     *) echo "Unsupported runner: $RUNNER_OS" >&2; exit 2 ;;
 esac
@@ -40,13 +39,7 @@ fi
 
 archive_is_valid() {
     [[ -f "$archive" ]] || return 1
-    local actual
-    if command -v sha256sum >/dev/null; then
-        actual="$(sha256sum < "$archive" | cut -d ' ' -f 1)"
-    else
-        actual="$(shasum -a 256 < "$archive" | cut -d ' ' -f 1)"
-    fi
-    [[ "$actual" == "$expected" ]]
+    [[ "$(sha256sum < "$archive" | cut -d ' ' -f 1)" == "$expected" ]]
 }
 
 download() {
@@ -81,13 +74,6 @@ case "$RUNNER_OS" in
     Linux)
         tar -xf "$archive" -C "$install" --strip-components=1
         blender="$install/blender"
-        ;;
-    macOS)
-        mount_point="$(mktemp -d)"
-        hdiutil attach "$archive" -mountpoint "$mount_point" -nobrowse -readonly
-        cp -R "$mount_point/Blender.app" "$install/"
-        hdiutil detach "$mount_point"
-        blender="$install/Blender.app/Contents/MacOS/Blender"
         ;;
     Windows)
         # Windows' own tar reads ZIP archives; Git Bash's does not.
