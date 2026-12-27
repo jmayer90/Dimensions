@@ -84,6 +84,7 @@ These Blender behaviors have hidden real bugs from the background suites:
 - **Edit Mode belongs to the mesh, not the object.** When an `Alt+D` duplicate is in Edit Mode, its twin shares the mesh but reports `obj.mode == "OBJECT"`, and its `mesh.vertices` are stale. Branch on `obj.data.is_editmode` before choosing between BMesh and mesh data.
 - **Saved enum options are stored as numbers.** Reordering an `EnumProperty`'s items silently changes what saved files mean. Give persisted items explicit numbers; `test_persisted_enum_item_numbers_never_move` guards every saved enum.
 - **Every icon name must exist in the running Blender.** An unknown icon stops the whole panel from drawing; `DimensionsPackagingTests` checks them.
+- **Never put a separator inside one of Blender's tool groups.** `register_tool(..., separator=True)` with an `after` tool that belongs to a group inserts `None` into that group, and Blender's tool cycling raises on it for every group from there on. Register with `group=True` to get a separate toolbar button; `DimensionsToolbarTests` checks this.
 
 Two differences between the test environment and a real install have also hidden real bugs, and `DimensionsPackagingTests` guards both. The suites import the add-on as a top-level `dimensions` package, but Blender installs it as `bl_ext.<repository>.dimensions` — so anything deriving an identifier from `__package__` must use the full name. And Blender restricts `bpy.data` while an add-on registers, so registration must not read scene data directly.
 

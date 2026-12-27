@@ -2,6 +2,12 @@
 
 All notable user-visible changes are recorded here. Versions before 0.2.0 were rapid pre-release iteration and are summarized rather than listed individually.
 
+## 0.8.1 — December 27, 2026
+
+- **Pressing `W` to cycle select tools failed with an error** ([#6](https://github.com/jmayer90/Dimensions/issues/6)). In Object Mode, cycling past Select Lasso raised `'NoneType' object has no attribute 'widget'`, after which `W` kept failing. Cycling to tools further down the toolbar failed the same way. Dimensions had added its tool, with a separator, inside Blender's own select tool group, and Blender's cycling cannot step over a separator. `W` now cycles Blender's four select tools exactly as it does without the add-on.
+- **Dimensions Selection has its own toolbar button**, below the 3D Cursor. It was previously hidden in the select tool's press-and-hold menu.
+- This is a patch release: no saved data, shortcut, or operator changes.
+
 ## 0.8.0 — December 4, 2026
 
 This is a minor release under versioning trigger 3: **Export Sizes** turns the Selected Mesh Size HUD into a cutting-list file, a new kind of output beyond annotations and drawings. Saved data is unchanged; there is no schema change and no migration.

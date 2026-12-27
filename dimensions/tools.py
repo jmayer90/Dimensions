@@ -19,10 +19,13 @@ class DIMENSIONS_WT_AnnotationSelection(bpy.types.WorkSpaceTool):
 
 
 def register_tools():
+    # group=True gives the tool its own toolbar button. Joining Blender's select
+    # group instead would put it in the W cycle and the Drag fallback list, and a
+    # separator inside that group makes Blender's tool cycling raise.
     bpy.utils.register_tool(
         DIMENSIONS_WT_AnnotationSelection,
         after={"builtin.select_box"},
-        separator=True,
+        group=True,
     )
 
 

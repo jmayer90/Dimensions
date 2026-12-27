@@ -699,6 +699,35 @@ def overlay_toggle_hides_hud():
     report("viewport with Show Overlays on draws the HUD", shown["hud"] > 0, shown)
 
 
+def _object_tool():
+    window, _area, _region = view3d()
+    return window.workspace.tools.from_space_view3d_mode("OBJECT").idname
+
+
+def _run_select_tool_shortcut():
+    """Run what W is bound to; simulated keys only reach running tools, not viewport shortcuts."""
+    keymap = bpy.context.window_manager.keyconfigs.user.keymaps["3D View"]
+    item = next(item for item in keymap.keymap_items if item.type == "W" and item.idname == "wm.tool_set_by_id")
+    with viewport_override():
+        bpy.ops.wm.tool_set_by_id("INVOKE_DEFAULT", name=item.properties.name, cycle=item.properties.cycle)
+    return _object_tool()
+
+
+@step
+def select_tools_cycle_with_the_w_shortcut():
+    expected = {"builtin.select", "builtin.select_box", "builtin.select_circle", "builtin.select_lasso"}
+    with viewport_override():
+        bpy.ops.wm.tool_set_by_id(name="builtin.select")
+    visited = [_run_select_tool_shortcut() for _ in range(8)]
+    report("the W shortcut cycles Blender's four select tools and wraps past Lasso",
+           set(visited) == expected and visited[:4] == visited[4:], visited)
+    with viewport_override():
+        bpy.ops.wm.tool_set_by_id(name="dimensions.annotation_selection")
+    report("Dimensions Selection activates from the toolbar", _object_tool() == "dimensions.annotation_selection")
+    active = _run_select_tool_shortcut()
+    report("the W shortcut leaves Dimensions Selection for a select tool", active in expected, active)
+
+
 @step
 def finish():
     failed = [name for name, passed in RESULTS.items() if not passed]

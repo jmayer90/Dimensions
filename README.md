@@ -44,7 +44,7 @@ Every button has a tooltip. While a tool runs, a small badge in the lower-left c
 
 Dimensions draws in a viewport only while that viewport's **Show Overlays** is on, so a render-preview window with overlays off stays clean. A tool you run there still shows its preview.
 
-To select an annotation by clicking it, use **Dimensions Selection** in the 3D View toolbar. Guide points, lines, and planes are ordinary objects, so the normal select tool works on them too.
+To select an annotation by clicking it, use **Dimensions Selection** in the 3D View toolbar, below the 3D Cursor tool in Object Mode. Guide points, lines, and planes are ordinary objects, so the normal select tool works on them too.
 
 ### A linear dimension
 

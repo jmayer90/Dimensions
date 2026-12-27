@@ -3556,6 +3556,69 @@ def _viewport_context(show_overlays):
     )
 
 
+class DimensionsToolbarTests(unittest.TestCase):
+    """Issue #6: a separator inside Blender's select group broke tool cycling."""
+
+    SELECT_TOOLS = ["builtin.select", "builtin.select_box", "builtin.select_circle", "builtin.select_lasso"]
+    DIMENSIONS_TOOL = "dimensions.annotation_selection"
+
+    def _object_mode_tools(self):
+        from bl_ui.space_toolsystem_common import ToolSelectPanelHelper
+
+        return ToolSelectPanelHelper._tool_class_from_space_type("VIEW_3D")._tools["OBJECT"]
+
+    def _object_mode_groups(self):
+        return [
+            [None if tool is None else tool.idname for tool in item]
+            for item in self._object_mode_tools() if type(item) is tuple
+        ]
+
+    def test_selection_tool_has_its_own_button_and_leaves_the_select_group_alone(self):
+        groups = self._object_mode_groups()
+        self.assertIn(self.SELECT_TOOLS, groups)
+        self.assertIn([self.DIMENSIONS_TOOL], groups)
+        for group in groups:
+            self.assertNotIn(None, group)
+
+    def test_unregistering_restores_the_toolbar(self):
+        from dimensions import tools
+
+        def order():
+            return [
+                item[0].idname if type(item) is tuple else getattr(item, "idname", None)
+                for item in self._object_mode_tools()
+            ]
+
+        before = order()
+        tools.unregister_tools()
+        try:
+            self.assertIn(self.SELECT_TOOLS, self._object_mode_groups())
+            self.assertNotIn([self.DIMENSIONS_TOOL], self._object_mode_groups())
+        finally:
+            tools.register_tools()
+        self.assertEqual(order(), before)
+
+    def test_select_tools_cycle_past_lasso_and_other_groups_still_cycle(self):
+        window = bpy.context.window_manager.windows[0]
+        area = next(area for area in window.screen.areas if area.type == "VIEW_3D")
+        region = next(region for region in area.regions if region.type == "WINDOW")
+
+        def activate(idname, cycle=False):
+            bpy.ops.wm.tool_set_by_id(name=idname, cycle=cycle)
+            return window.workspace.tools.from_space_view3d_mode("OBJECT").idname
+
+        with bpy.context.temp_override(window=window, area=area, region=region):
+            activate("builtin.select")
+            visited = [activate("builtin.select_box", cycle=True) for _ in range(8)]
+            self.assertEqual(set(visited), set(self.SELECT_TOOLS))
+            self.assertEqual(visited[:4], visited[4:])
+
+            self.assertEqual(activate(self.DIMENSIONS_TOOL), self.DIMENSIONS_TOOL)
+            self.assertIn(activate("builtin.select_box", cycle=True), self.SELECT_TOOLS)
+            self.assertEqual(activate("builtin.annotate", cycle=True), "builtin.annotate")
+            activate("builtin.select_box")
+
+
 class DimensionsViewportOverlayTests(unittest.TestCase):
     """Issue #4: annotations and the HUD follow each viewport's Show Overlays."""
 
@@ -3691,6 +3754,7 @@ def main():
                 DimensionsTransientMeasurementTests,
                 DimensionsPackagingTests,
                 DimensionsBindingRegressionTests,
+                DimensionsToolbarTests,
                 DimensionsViewportOverlayTests,
                 DimensionsMeshSizeExportTests,
             )

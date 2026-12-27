@@ -104,7 +104,7 @@ Add-on preferences are per-user defaults and interaction tuning. Scene and annot
 
 - Hover supplies a target and direction; orange is active and blue is accepted.
 - Each viewport's **Show Overlays** toggle governs Dimensions there: with overlays off, saved annotations, guides, handles, and the Selected Mesh Size HUD are neither drawn nor click-selectable, while a tool running in that viewport keeps its preview and badge.
-- Annotation selection is an explicit `Dimensions Selection` WorkSpaceTool in Object Mode. Its click handler selects annotations and guides; misses fall through to Blender selection.
+- Annotation selection is an explicit `Dimensions Selection` WorkSpaceTool in Object Mode, with its own toolbar button outside Blender's select tool group so `W` cycling and the Drag fallback list stay Blender's own. Its click handler selects annotations and guides; misses fall through to Blender selection.
 - The active selected editable dimension exposes one fixed-pixel purple presentation handle: diamond for linear offset, circle for angle radius, and square for area label placement. Handle hit testing precedes annotation-body selection. Manipulation reuses the creation contract (`A`/`X`/`Y`/`Z`, typed scene-unit distance, click/`Enter`, and `Esc`), commits as one undo step, and does not mutate until confirmation so cancellation is exact. Linked and library-override annotations expose no handle. These are custom overlay handles rather than Blender gizmos so selection priority and the existing per-viewport modal contract stay in one path.
 - Invocation shortcuts are registered as disabled add-on keymap entries. They are visible and editable in Add-on Preferences without claiming potentially conflicting defaults; the shared axis and confirm modal actions are registered in the Dimensions modal keymap.
 - `A` selects aligned behavior and `X`, `Y`, and `Z` select world axes in every acquisition tool. The 0.5 active construction plane, which remapped them, was withdrawn in 0.7.0. Free unsnapped placement uses a view-facing plane through the previous point.
@@ -183,7 +183,8 @@ Set `DIMENSIONS_SNAP_PROFILE=1` for the add-on's own per-stage build, reproject,
    workflow checks pass on Windows Blender 5.1.2 and 5.2.0; the 0.7.1 suites (359 tests)
    and release archive pass on Windows Blender 5.1.2. The 0.8.0 background suites
    (382 tests), the 38 foreground workflow checks, and the release archive pass on
-   Windows Blender 5.2.0. Schema v16 shipped in 0.7.0, so
+   Windows Blender 5.2.0. The 0.8.1 background suites (385 tests), the 41 foreground
+   workflow checks, and the release archive pass on Windows Blender 5.2.0. Schema v16 shipped in 0.7.0, so
    final 1.0 release QA still needs the supported platform matrix and a deliberate
    schema freeze.
 
