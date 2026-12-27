@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Bash reads these on Windows runners too, where CRLF endings would break them
+*.sh text eol=lf

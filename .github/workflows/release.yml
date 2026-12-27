@@ -6,19 +6,19 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build and publish ${{ github.ref_name }}
+  check:
+    name: Check ${{ github.ref_name }} is ready to release
     runs-on: ubuntu-latest
-    env:
-      BLENDER_VERSION: 5.2.1
-      BLENDER_SERIES: "5.2"
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Check the tag matches the manifest version
+        id: version
         shell: bash
         run: |
           tag_version="${GITHUB_REF_NAME#v}"
@@ -36,30 +36,31 @@ jobs:
             echo "Changelog section for $manifest_version is still marked Unreleased" >&2
             exit 1
           fi
-          echo "VERSION=$manifest_version" >> "$GITHUB_ENV"
+          echo "version=$manifest_version" >> "$GITHUB_OUTPUT"
 
-      - name: Install Blender runtime libraries
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes libegl1
+  # Every operating system and Blender version must pass before anything is published.
+  validate:
+    name: Validate
+    needs: check
+    uses: ./.github/workflows/validate.yml
 
-      - name: Download Blender
-        shell: bash
-        env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
-        run: |
-          archive="$RUNNER_TEMP/blender.tar.xz"
-          curl --fail --location "https://download.blender.org/release/Blender${BLENDER_SERIES}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" --output "$archive"
-          tar -xf "$archive" -C "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/blender-${BLENDER_VERSION}-linux-x64" "$BLENDER_DIR"
+  publish:
+    name: Publish ${{ github.ref_name }}
+    needs: [check, validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
 
-      # The release archive is the one that passed the full suite, not a separate build.
-      - name: Validate and build
-        shell: bash
-        env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
-        run: scripts/validate.sh --blender "$BLENDER_DIR/blender"
+      # The release archive is one that passed the full suite, not a separate build.
+      - name: Download the validated extension package
+        uses: actions/download-artifact@v8
+        with:
+          name: dimensions-extension-Linux-5.2.1
+          path: ${{ runner.temp }}/release
 
       - name: Extract release notes from the changelog
         shell: bash
@@ -82,6 +83,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            "builds/dimensions-${VERSION}.zip" \
+            "$RUNNER_TEMP/release/dimensions-${VERSION}.zip" \
             --title "Dimensions $VERSION" \
             --notes-file "$NOTES"

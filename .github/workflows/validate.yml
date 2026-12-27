@@ -1,31 +1,32 @@
 name: Validate Blender Extension
 
+# Branches are validated through their pull request, and release.yml calls this
+# workflow for tags, so one commit is not tested several times over.
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: validate-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   blender:
-    name: ${{ matrix.os }} / Blender ${{ matrix.blender.version }}
+    name: ${{ matrix.os }} / Blender ${{ matrix.blender }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
+      # Let every combination report; one refused download must not hide the rest.
+      fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
-        blender:
-          - version: 5.1.2
-            series: "5.1"
-          - version: 5.2.1
-            series: "5.2"
-    env:
-      BLENDER_VERSION: ${{ matrix.blender.version }}
-      BLENDER_SERIES: ${{ matrix.blender.series }}
+        # Each version also needs its archives in scripts/blender_checksums.txt.
+        blender: ["5.1.2", "5.2.1", "5.3.0"]
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender runtime libraries (Linux)
@@ -34,62 +35,40 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes libegl1
-      - name: Download Blender (Windows)
-        if: runner.os == 'Windows'
-        shell: powershell
-        env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
-        run: |
-          $archive = Join-Path $env:RUNNER_TEMP "blender.zip"
-          curl.exe --fail --location "https://download.blender.org/release/Blender$env:BLENDER_SERIES/blender-$env:BLENDER_VERSION-windows-x64.zip" --output $archive
-          if ($LASTEXITCODE -ne 0) { throw "Blender download failed" }
-          Expand-Archive $archive -DestinationPath $env:RUNNER_TEMP
-          Move-Item (Join-Path $env:RUNNER_TEMP "blender-$env:BLENDER_VERSION-windows-x64") $env:BLENDER_DIR
-      - name: Download Blender (Linux)
-        if: runner.os == 'Linux'
+      - name: Restore the Blender download
+        id: blender-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/blender-download
+          key: blender-${{ matrix.blender }}-${{ runner.os }}
+      - name: Install Blender
         shell: bash
         env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
-        run: |
-          archive="$RUNNER_TEMP/blender.tar.xz"
-          curl --fail --location "https://download.blender.org/release/Blender${BLENDER_SERIES}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" --output "$archive"
-          tar -xf "$archive" -C "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/blender-${BLENDER_VERSION}-linux-x64" "$BLENDER_DIR"
-      - name: Download Blender (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
-        run: |
-          archive="$RUNNER_TEMP/blender.dmg"
-          mount_point="$RUNNER_TEMP/blender-mount"
-          mkdir -p "$mount_point"
-          curl --fail --location "https://download.blender.org/release/Blender${BLENDER_SERIES}/blender-${BLENDER_VERSION}-macos-arm64.dmg" --output "$archive"
-          hdiutil attach "$archive" -mountpoint "$mount_point" -nobrowse
-          cp -R "$mount_point/Blender.app" "$BLENDER_DIR.app"
-          hdiutil detach "$mount_point"
+          BLENDER_VERSION: ${{ matrix.blender }}
+          DOWNLOAD_DIR: ${{ runner.temp }}/blender-download
+          INSTALL_DIR: ${{ runner.temp }}/blender
+        run: scripts/ci_install_blender.sh "$BLENDER_VERSION" "$DOWNLOAD_DIR" "$INSTALL_DIR"
+      # Pull requests and tags can read main's cache but not each other's, so only
+      # main saves one.
+      - name: Save the Blender download
+        if: github.ref == 'refs/heads/main' && steps.blender-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/blender-download
+          key: ${{ steps.blender-cache.outputs.cache-primary-key }}
       - name: Validate (Windows)
         if: runner.os == 'Windows'
         shell: powershell
         env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
           # Hosted Windows runners expose no stable WGL device; Blender can crash
           # before returning an unsupported-engine result. Linux and macOS retain
           # the Eevee/Cycles render assertions while Windows runs every other gate.
           DIMENSIONS_SKIP_RENDER_TESTS: "1"
-        run: powershell -ExecutionPolicy Bypass -File scripts\validate.ps1 -Blender "$env:BLENDER_DIR\blender.exe"
-      - name: Validate (Linux)
-        if: runner.os == 'Linux'
+        run: powershell -ExecutionPolicy Bypass -File scripts\validate.ps1 -Blender "$env:BLENDER"
+      - name: Validate (Linux and macOS)
+        if: runner.os != 'Windows'
         shell: bash
-        env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
-        run: scripts/validate.sh --blender "$BLENDER_DIR/blender"
-      - name: Validate (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          BLENDER_DIR: ${{ runner.temp }}/blender
-        run: scripts/validate.sh --blender "$BLENDER_DIR.app/Contents/MacOS/Blender"
+        run: scripts/validate.sh --blender "$BLENDER"
       - name: Select validated extension package
         shell: bash
         run: |
@@ -103,6 +82,6 @@ jobs:
       - name: Upload validated extension package
         uses: actions/upload-artifact@v4
         with:
-          name: dimensions-extension-${{ runner.os }}-${{ matrix.blender.version }}
+          name: dimensions-extension-${{ runner.os }}-${{ matrix.blender }}
           path: ${{ env.EXTENSION_ARCHIVE }}
           if-no-files-found: error
