@@ -151,6 +151,7 @@ Linked and library-override objects from a 0.6 library cannot be converted, beca
 
 ## Known limitations
 
+- Automated tests cover Windows and Linux. Dimensions has no platform-specific code and should work on macOS, but it is not tested there; please [report](https://github.com/jmayer90/Dimensions/issues) any problem you find.
 - Grease Pencil generation and vector export cover linear, angle, and area annotations in Live or Captured state. Measurements and construction guides are viewport and construction data only.
 - Camera-relative output resolves sizes at each dimension's midpoint, so dimensions spanning very different camera depths can vary under perspective.
 - Generated output is a snapshot. Regeneration replaces matching generated objects and their hand edits. Characters missing from the Label Font fall back as Blender's text objects do.

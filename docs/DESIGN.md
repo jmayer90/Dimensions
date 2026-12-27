@@ -186,7 +186,8 @@ Set `DIMENSIONS_SNAP_PROFILE=1` for the add-on's own per-stage build, reproject,
    Windows Blender 5.2.0. The 0.8.1 background suites (385 tests), the 41 foreground
    workflow checks, and the release archive pass on Windows Blender 5.2.0. Schema v16 shipped in 0.7.0, so
    final 1.0 release QA still needs the supported platform matrix and a deliberate
-   schema freeze.
+   schema freeze. CI covers Windows and Linux only since December 2026, so macOS problems
+   surface through user reports.
 
 ## Lifecycle behavior matrix
 
