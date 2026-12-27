@@ -1,7 +1,7 @@
 # OUT-08 — Export selected mesh sizes as a cutting list
 
 **Milestone:** M4 Output
-**Status:** ✅ Complete — delivered for 0.8.0; Windows Blender 5.2 background suite passes; cross-platform release QA pending.
+**Status:** ✅ Complete — released in 0.8.0 (December 4, 2026); CI passes on Windows, Linux, and macOS with Blender 5.1 and 5.2. Closes GitHub #3.
 **Effort:** S
 **Depends on:** —
 **Version impact:** Minor (0.8.0) under trigger 3: Dimensions now writes a parts list, a new kind of output beyond annotations and drawings. No schema change.

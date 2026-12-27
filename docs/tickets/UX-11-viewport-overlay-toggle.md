@@ -1,7 +1,7 @@
 # UX-11 — Follow each viewport's Show Overlays toggle
 
 **Milestone:** M2 Fluency
-**Status:** ✅ Complete — delivered for 0.8.0; Windows Blender 5.2 background suite and the foreground workflow checks (including the new overlay checks) pass; cross-platform release QA pending.
+**Status:** ✅ Complete — released in 0.8.0 (December 4, 2026); CI passes on Windows, Linux, and macOS with Blender 5.1 and 5.2, and the foreground workflow checks (including the new overlay checks) pass on Windows. Closes GitHub #4.
 **Effort:** S
 **Depends on:** FND-01, FND-03
 **Version impact:** Ships inside the 0.8.0 minor (see [OUT-08](OUT-08-mesh-size-export.md)). On its own this would be a patch: no saved data or keys change.
