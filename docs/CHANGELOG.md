@@ -2,9 +2,9 @@
 
 All notable user-visible changes are recorded here. Versions before 0.2.0 were rapid pre-release iteration and are summarized rather than listed individually.
 
-## 0.8.2 — Unreleased
+## 0.8.2 — December 28, 2026
 
-- **Line Width had no effect on macOS** ([#9](https://github.com/jmayer90/Dimensions/issues/9)). Blender ignores the line-width setting Dimensions relied on when it draws with Metal, so every dimension line stayed thin whatever the global, named-style, or overridden **Line Width** said. **Guide Line Width**, snap highlights, and tool previews were affected the same way. All overlay lines now use the shader Blender provides for wide lines, which draws the chosen width on every platform. The fix is measured on Windows with OpenGL and Vulkan; it has not been tested on a Mac.
+- **Line Width had no effect on macOS** ([#9](https://github.com/jmayer90/Dimensions/issues/9)). Blender ignores the line-width setting Dimensions relied on when it draws with Metal, so every dimension line stayed thin whatever the global, named-style, or overridden **Line Width** said. **Guide Line Width**, snap highlights, and tool previews were affected the same way. All overlay lines now use the shader Blender provides for wide lines, which draws the chosen width on every platform. The fix is measured on Windows with OpenGL and Vulkan, and the person who reported it confirmed it on a Mac.
 - **Wide lines are no longer capped on Windows with OpenGL.** Some graphics drivers stopped at 10 physical pixels, so on a high-resolution display every Line Width above 5 looked the same.
 - **Line Width** and **Guide Line Width** now have tooltips saying what they change.
 - Overlay lines have smoothed edges.
