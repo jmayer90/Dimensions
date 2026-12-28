@@ -728,6 +728,76 @@ def select_tools_cycle_with_the_w_shortcut():
     report("the W shortcut leaves Dimensions Selection for a select tool", active in expected, active)
 
 
+LINE_COLOR = (1.0, 0.0, 1.0, 1.0)
+
+
+def _drawn_thickness(horizontal_fraction):
+    """Redraw, then count the LINE_COLOR pixels in one column of the viewport."""
+    import gpu
+
+    counts = []
+
+    def read_column():
+        x, y, width, height = gpu.state.viewport_get()
+        column = gpu.state.active_framebuffer_get().read_color(
+            x + int(width * horizontal_fraction), y, 1, height, 4, 0, "FLOAT",
+        )
+        pixels = [row[0] for row in column.to_list()]
+        counts.append(sum(red > 0.6 and green < 0.4 and blue > 0.6 for red, green, blue, _alpha in pixels))
+
+    handler = bpy.types.SpaceView3D.draw_handler_add(read_column, (), "WINDOW", "POST_PIXEL")
+    try:
+        with viewport_override():
+            bpy.ops.wm.redraw_timer(type="DRAW", iterations=2)
+    finally:
+        bpy.types.SpaceView3D.draw_handler_remove(handler, "WINDOW")
+    return counts[-1]
+
+
+@step
+def line_width_changes_drawn_thickness():
+    from dimensions.anchors import set_world_anchor
+    from dimensions.collections import create_dimension_object, create_guide_object
+    from dimensions.construction import set_guide_line_transform
+
+    for obj in list(bpy.context.scene.objects):
+        bpy.data.objects.remove(obj, do_unlink=True)
+    _window, area, _region = view3d()
+    view = area.spaces.active.region_3d
+    view.view_rotation = (1.0, 0.0, 0.0, 0.0)
+    view.view_location = (0.0, 0.0, 0.0)
+    view.view_distance = 9.0
+    settings = bpy.context.scene.dimensions_settings
+    settings.dimension_color = settings.selected_dimension_color = settings.guide_color = LINE_COLOR
+    pixel_size = bpy.context.preferences.system.pixel_size
+
+    def check(name, apply, widths, horizontal_fraction=0.45):
+        thickness = {}
+        for width in widths:
+            apply(width)
+            thickness[width] = _drawn_thickness(horizontal_fraction)
+        report(name, all(abs(drawn - width * pixel_size) <= 1 for width, drawn in thickness.items()), thickness)
+
+    with viewport_override():
+        dimension = create_dimension_object(bpy.context, "DIM Line Width")
+    props = dimension.dimension_props
+    set_world_anchor(props.start, Vector((-2.0, 0.5, 0.0)))
+    set_world_anchor(props.end, Vector((2.0, 0.5, 0.0)))
+    check("global Line Width sets the drawn thickness",
+          lambda width: setattr(settings, "dimension_line_width", width), (1.0, 4.0, 10.0))
+    props.override_line_width = True
+    check("overridden Line Width sets the drawn thickness",
+          lambda width: setattr(props, "line_width", width), (1.0, 8.0))
+    bpy.data.objects.remove(dimension, do_unlink=True)
+
+    with viewport_override():
+        guide = create_guide_object(bpy.context, "GUIDE Line Width")
+    set_guide_line_transform(guide, Vector((0.0, 0.5, 0.0)), Vector((1.0, 0.0, 0.0)))
+    guide.select_set(False)
+    check("Guide Line Width sets the drawn thickness",
+          lambda width: setattr(settings, "guide_line_width", width), (1.0, 5.0))
+
+
 @step
 def finish():
     failed = [name for name, passed in RESULTS.items() if not passed]

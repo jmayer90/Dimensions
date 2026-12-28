@@ -13,6 +13,11 @@ from .constants import (
 )
 
 
+LINE_WIDTH_DESCRIPTION = (
+    "Thickness of dimension lines in the viewport, in pixels scaled by Blender's Resolution Scale. "
+    "Generated output and SVG/PDF export have their own line widths"
+)
+
 UNIT_STYLE_ITEMS = [
     ("AUTO", "Auto", "Follow the scene unit configuration"),
     ("METRIC_AUTO", "Metric Auto", "Choose a metric unit from the value"),
@@ -249,7 +254,7 @@ class CADDIM_PG_AnnotationStyle(bpy.types.PropertyGroup):
     name: bpy.props.StringProperty(name="Name", default="Style", update=update_dimension_display)
     color: bpy.props.FloatVectorProperty(name="Color", subtype="COLOR", size=4, default=(1.0, 1.0, 1.0, 1.0), min=0.0, max=1.0, update=update_dimension_display)
     selected_color: bpy.props.FloatVectorProperty(name="Selected Color", subtype="COLOR", size=4, default=(1.0, 0.72, 0.25, 1.0), min=0.0, max=1.0, update=update_dimension_display)
-    line_width: bpy.props.FloatProperty(name="Line Width", default=DEFAULT_LINE_WIDTH, min=1.0, max=10.0, update=update_dimension_display)
+    line_width: bpy.props.FloatProperty(name="Line Width", description=LINE_WIDTH_DESCRIPTION, default=DEFAULT_LINE_WIDTH, min=1.0, max=10.0, update=update_dimension_display)
     text_size: bpy.props.IntProperty(name="Text Size", default=DEFAULT_TEXT_SIZE, min=8, max=64, update=update_dimension_display)
     precision: bpy.props.IntProperty(name="Precision", default=DEFAULT_PRECISION, min=0, max=8, update=update_dimension_display)
     arrow_size: bpy.props.FloatProperty(name="Arrow Size", default=DEFAULT_ARROW_SIZE, min=2.0, max=40.0, update=update_dimension_display)
@@ -547,6 +552,7 @@ class CADDIM_PG_Dimension(bpy.types.PropertyGroup):
 
     line_width: bpy.props.FloatProperty(
         name="Line Width",
+        description=LINE_WIDTH_DESCRIPTION,
         default=DEFAULT_LINE_WIDTH,
         min=1.0,
         max=10.0,
@@ -871,6 +877,7 @@ class CADDIM_PG_SceneSettings(bpy.types.PropertyGroup):
 
     dimension_line_width: bpy.props.FloatProperty(
         name="Line Width",
+        description=LINE_WIDTH_DESCRIPTION,
         default=DEFAULT_LINE_WIDTH,
         min=1.0,
         max=10.0,
@@ -1233,6 +1240,7 @@ class CADDIM_PG_SceneSettings(bpy.types.PropertyGroup):
 
     guide_line_width: bpy.props.FloatProperty(
         name="Guide Line Width",
+        description="Thickness of guide lines in the viewport, in pixels scaled by Blender's Resolution Scale",
         default=DEFAULT_GUIDE_LINE_WIDTH,
         min=1.0,
         max=5.0,

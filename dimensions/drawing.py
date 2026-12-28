@@ -70,6 +70,28 @@ def geometry_build_count():
     return _geometry_build_count
 
 
+def _line_shader():
+    """Return the shader for every overlay line.
+
+    ``gpu.state.line_width_set`` is not enough: Blender's Metal backend ignores it, so
+    lines stay one pixel wide on macOS, and some OpenGL drivers cap it. The polyline
+    shader draws each line as a quad of the requested width on every backend.
+    """
+    return gpu.shader.from_builtin("POLYLINE_UNIFORM_COLOR")
+
+
+def _draw_lines(shader, segments, color, line_width=DEFAULT_LINE_WIDTH):
+    """Draw point pairs as lines; ``line_width`` scales with the display like Blender's UI."""
+    _viewport_x, _viewport_y, width, height = gpu.state.viewport_get()
+    batch = batch_for_shader(shader, "LINES", {"pos": segments})
+    shader.bind()
+    shader.uniform_float("viewportSize", (width, height))
+    shader.uniform_float("lineWidth", max(1.0, line_width * bpy.context.preferences.system.pixel_size))
+    shader.uniform_bool("lineSmooth", True)
+    shader.uniform_float("color", color)
+    batch.draw(shader)
+
+
 class SegmentBatcher:
     """Accumulate line segments so annotations sharing a color and width cost one batch.
 
@@ -98,11 +120,7 @@ class SegmentBatcher:
 
     def flush(self):
         for (color, line_width), segments in self._segments.items():
-            gpu.state.line_width_set(line_width)
-            batch = batch_for_shader(self._shader, "LINES", {"pos": segments})
-            self._shader.bind()
-            self._shader.uniform_float("color", color)
-            batch.draw(self._shader)
+            _draw_lines(self._shader, segments, color, line_width)
         self._segments.clear()
         for text, position, color, text_size, align, rotation in self._text_items:
             if align == "LEFT":
@@ -440,9 +458,8 @@ def draw_dimensions():
     overlays_shown = viewport_overlays_shown(context)
     if not overlays_shown and preview_state is None and guide_preview_state is None and measure_state is None:
         return
-    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    shader = _line_shader()
     gpu.state.blend_set("ALPHA")
-    gpu.state.line_width_set(DEFAULT_LINE_WIDTH)
 
     try:
         if overlays_shown:
@@ -469,7 +486,6 @@ def draw_dimensions():
             _draw_persistent_measurements(context)
             _draw_selected_object_overlay(context)
     finally:
-        gpu.state.line_width_set(1.0)
         gpu.state.blend_set("NONE")
 
 
@@ -510,7 +526,7 @@ def draw_world_guides():
         get_state(kind, context) is not None for kind in ("DIMENSION", "GUIDE", "MEASURE")
     ):
         return
-    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    shader = _line_shader()
     gpu.state.blend_set("ALPHA")
 
     try:
@@ -519,7 +535,6 @@ def draw_world_guides():
         if guide_preview_state is not None:
             _draw_guide_preview_world(context, shader, guide_preview_state)
     finally:
-        gpu.state.line_width_set(1.0)
         gpu.state.blend_set("NONE")
 
 
@@ -612,11 +627,7 @@ def _draw_guide_preview_segment(shader, start, end, axis, color, line_width, axi
 
 
 def _draw_world_segment(shader, start_world, end_world, color, line_width):
-    gpu.state.line_width_set(line_width)
-    batch = batch_for_shader(shader, "LINES", {"pos": [start_world, end_world]})
-    shader.bind()
-    shader.uniform_float("color", color)
-    batch.draw(shader)
+    _draw_lines(shader, [start_world, end_world], color, line_width)
 
 
 def _draw_tool_snap_highlights(context, shader):
@@ -651,21 +662,18 @@ def _draw_snap_highlight(context, shader, snap, color, show_object_context=False
     kind = geometry["kind"]
     points = geometry["points"]
     object_edges = geometry.get("object_edges", ())
+    fill_shader = gpu.shader.from_builtin("UNIFORM_COLOR")
     if show_object_context and len(object_edges):
         gpu.state.depth_test_set("LESS_EQUAL")
         try:
-            gpu.state.line_width_set(1.0)
-            batch = batch_for_shader(shader, "LINES", {"pos": object_edges})
-            shader.bind()
-            shader.uniform_float("color", (0.015, 0.015, 0.015, 0.72))
-            batch.draw(shader)
+            _draw_lines(shader, object_edges, (0.015, 0.015, 0.015, 0.72), 1.0)
             object_vertices = geometry.get("object_vertices", ())
             if len(object_vertices):
                 gpu.state.point_size_set(3.0)
-                batch = batch_for_shader(shader, "POINTS", {"pos": object_vertices})
-                shader.bind()
-                shader.uniform_float("color", (0.01, 0.01, 0.01, 0.8))
-                batch.draw(shader)
+                batch = batch_for_shader(fill_shader, "POINTS", {"pos": object_vertices})
+                fill_shader.bind()
+                fill_shader.uniform_float("color", (0.01, 0.01, 0.01, 0.8))
+                batch.draw(fill_shader)
                 gpu.state.point_size_set(1.0)
         finally:
             gpu.state.depth_test_set("NONE")
@@ -679,41 +687,29 @@ def _draw_snap_highlight(context, shader, snap, color, show_object_context=False
             for value in triangle:
                 triangle_points.append(points[value] if isinstance(value, int) else value)
         if triangle_points:
-            batch = batch_for_shader(shader, "TRIS", {"pos": triangle_points})
-            shader.bind()
-            shader.uniform_float("color", (color[0], color[1], color[2], 0.16))
-            batch.draw(shader)
+            batch = batch_for_shader(fill_shader, "TRIS", {"pos": triangle_points})
+            fill_shader.bind()
+            fill_shader.uniform_float("color", (color[0], color[1], color[2], 0.16))
+            batch.draw(fill_shader)
         outline = []
         for index, point in enumerate(points):
             outline.extend((point, points[(index + 1) % len(points)]))
-        gpu.state.line_width_set(2.25)
-        batch = batch_for_shader(shader, "LINES", {"pos": outline})
-        shader.bind()
-        shader.uniform_float("color", color)
-        batch.draw(shader)
+        _draw_lines(shader, outline, color, 2.25)
         return
 
     if kind in {"EDGE", "GUIDE"} and len(points) == 2:
-        gpu.state.line_width_set(2.25)
-        batch = batch_for_shader(shader, "LINES", {"pos": points})
-        shader.bind()
-        shader.uniform_float("color", color)
-        batch.draw(shader)
+        _draw_lines(shader, points, color, 2.25)
         return
 
     if kind == "VERTEX" and points:
         connected_edges = geometry.get("connected_edges", ())
         if connected_edges:
-            gpu.state.line_width_set(2.5)
-            batch = batch_for_shader(shader, "LINES", {"pos": connected_edges})
-            shader.bind()
-            shader.uniform_float("color", color)
-            batch.draw(shader)
+            _draw_lines(shader, connected_edges, color, 2.5)
         gpu.state.point_size_set(9.0)
-        batch = batch_for_shader(shader, "POINTS", {"pos": [points[0]]})
-        shader.bind()
-        shader.uniform_float("color", color)
-        batch.draw(shader)
+        batch = batch_for_shader(fill_shader, "POINTS", {"pos": [points[0]]})
+        fill_shader.bind()
+        fill_shader.uniform_float("color", color)
+        batch.draw(fill_shader)
         gpu.state.point_size_set(1.0)
 
 
@@ -744,11 +740,7 @@ def _draw_inference_indicator(shader, snap, color):
     else:  # Extension: dashed-looking collinear segments.
         points = [center + Vector((-size, 0)), center + Vector((-2, 0)),
                   center + Vector((2, 0)), center + Vector((size, 0))]
-    gpu.state.line_width_set(2.25)
-    batch = batch_for_shader(shader, "LINES", {"pos": points})
-    shader.bind()
-    shader.uniform_float("color", color)
-    batch.draw(shader)
+    _draw_lines(shader, points, color, 2.25)
     _draw_marker(shader, center, color)
 
 
@@ -980,11 +972,7 @@ def _draw_transient_measure(context, shader, state):
     precision = settings.precision if settings is not None else DEFAULT_PRECISION
     text_size = settings.dimension_text_size if settings is not None else DEFAULT_TEXT_SIZE
     color = (0.35, 1.0, 0.72, 1.0)
-    gpu.state.line_width_set(2.0)
-    batch = batch_for_shader(shader, "LINES", {"pos": [start_screen, end_screen]})
-    shader.bind()
-    shader.uniform_float("color", color)
-    batch.draw(shader)
+    _draw_lines(shader, [start_screen, end_screen], color, 2.0)
     _draw_marker(shader, start_screen, color)
     _draw_marker(shader, end_screen, color)
     direction = (end_screen - start_screen).normalized()
@@ -1314,11 +1302,7 @@ def _draw_preview(context, shader, preview_state):
     line_segments.extend(_build_arrow_segments(screen_geometry["line_start_screen"], screen_geometry["line_direction_screen"], arrow_size))
     line_segments.extend(_build_arrow_segments(screen_geometry["line_end_screen"], -screen_geometry["line_direction_screen"], arrow_size))
 
-    gpu.state.line_width_set(line_width)
-    batch = batch_for_shader(shader, "LINES", {"pos": line_segments})
-    shader.bind()
-    shader.uniform_float("color", color)
-    batch.draw(shader)
+    _draw_lines(shader, line_segments, color, line_width)
 
     for text, position in text_layout["text_items"]:
         _draw_text(text, position, color, text_size)
@@ -1444,10 +1428,7 @@ def find_annotation_handle_hit(context, mouse_x, mouse_y, threshold=11.0):
 def _draw_selected_annotation_handles(context, shader):
     for handle in selected_annotation_handles(context):
         points = _annotation_handle_segments(handle["kind"], handle["screen_co"])
-        batch = batch_for_shader(shader, "LINES", {"pos": points})
-        shader.bind()
-        shader.uniform_float("color", (0.95, 0.25, 1.0, 1.0))
-        batch.draw(shader)
+        _draw_lines(shader, points, (0.95, 0.25, 1.0, 1.0))
 
 
 def _annotation_handle_segments(kind, position, size=7.0):
@@ -1705,10 +1686,7 @@ def _marker_segments(position, size=DEFAULT_HOVER_MARKER_SIZE):
 
 def _draw_marker(shader, position, color):
     marker_segments = _marker_segments(position)
-    batch = batch_for_shader(shader, "LINES", {"pos": marker_segments})
-    shader.bind()
-    shader.uniform_float("color", color)
-    batch.draw(shader)
+    _draw_lines(shader, marker_segments, color)
 
 
 def _snap_marker_color(state):

@@ -149,7 +149,7 @@ Two results matter. Adding 10,000 non-annotation objects does not make draw cost
 
 On the September 28, 2026 Linux/Blender 5.2.2 review host, the same 500-dimension case measured 29.099 ms rebuilding (34 fps) and 5.110 ms cached. Ten dimensions measured 0.518 ms with 10 cubes and 0.498 ms with 10,000 cubes. The 30 fps rebuild margin is narrow on this host; keep this benchmark in the release gate when changing geometry or label layout.
 
-Annotations sharing a color and line width are drawn in one batch, so the common selected/unselected split collapses to roughly two GPU batches plus text regardless of annotation count. Font metrics are measured once per string and size, and label layout is cached per unchanged label and view.
+Overlay lines use Blender's polyline shader, because the Metal backend ignores the GPU line-width state. Annotations sharing a color and line width are drawn in one batch, so the common selected/unselected split collapses to roughly two GPU batches plus text regardless of annotation count. Font metrics are measured once per string and size, and label layout is cached per unchanged label and view.
 
 ### Projected snap cost — `tests/snap_benchmark.py`
 
@@ -184,7 +184,9 @@ Set `DIMENSIONS_SNAP_PROFILE=1` for the add-on's own per-stage build, reproject,
    and release archive pass on Windows Blender 5.1.2. The 0.8.0 background suites
    (382 tests), the 38 foreground workflow checks, and the release archive pass on
    Windows Blender 5.2.0. The 0.8.1 background suites (385 tests), the 41 foreground
-   workflow checks, and the release archive pass on Windows Blender 5.2.0. Schema v16 shipped in 0.7.0, so
+   workflow checks, and the release archive pass on Windows Blender 5.2.0. The 0.8.2
+   background suites (388 tests), the 44 foreground workflow checks, and the release
+   archive pass on Windows Blender 5.2.0. Schema v16 shipped in 0.7.0, so
    final 1.0 release QA still needs the supported platform matrix and a deliberate
    schema freeze. CI covers Windows and Linux only since December 2026, so macOS problems
    surface through user reports.
