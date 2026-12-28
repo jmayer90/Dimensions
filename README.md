@@ -130,7 +130,7 @@ While a tool runs, hovering an edge, guide, or face records an inference referen
 
 ### Placement and styles
 
-Text Size and Arrow Size are fixed viewport-pixel sizes; zoom and object transforms never change them. **Global Dimension Settings** sets units, precision, and text placement (Inline, Above Line, Outside Start, Outside End).
+Text Size, Arrow Size, and Line Width are fixed viewport-pixel sizes; zoom and object transforms never change them. Line Width is the thickness of the dimension's lines and also follows Blender's Resolution Scale; generated output and SVG/PDF export have their own line widths. **Global Dimension Settings** sets units, precision, and text placement (Inline, Above Line, Outside Start, Outside End).
 
 Linear dimensions can use Open Arrow, Filled Arrow, Architectural Tick, Dot, or None at each end, with extension gaps and overshoot. Named styles under **Named Annotation Styles** store color, sizes, precision, endpoint marks, extension treatment, primary and secondary units, label layout, prefix, suffix, and tolerance. Select annotations and click **Assign Style to Selection**. Each property resolves as local override → named style → scene default, and **Clear Overrides and Inherit** restores full inheritance.
 

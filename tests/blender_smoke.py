@@ -74,6 +74,9 @@ from dimensions.drawing import (
     guide_point_marker_segments,
 )
 from dimensions.properties import (
+    CADDIM_PG_AnnotationStyle,
+    CADDIM_PG_Dimension,
+    CADDIM_PG_SceneSettings,
     apply_dimension_style_to_scene,
     apply_scene_style_to_dimension,
     clear_dimension_style_overrides,
@@ -3674,6 +3677,50 @@ class DimensionsViewportOverlayTests(unittest.TestCase):
         self.assertIsNone(drawing.find_annotation_handle_hit(context, 0, 0))
 
 
+class DimensionsLineWidthTests(unittest.TestCase):
+    """Issue #9: gpu.state.line_width_set does nothing on macOS, so lines use the polyline shader."""
+
+    def _drawn_line_width(self, line_width, pixel_size=1.0):
+        uniforms = {}
+        shader = SimpleNamespace(
+            bind=lambda: None,
+            uniform_float=uniforms.__setitem__,
+            uniform_bool=uniforms.__setitem__,
+        )
+        preferences = SimpleNamespace(system=SimpleNamespace(pixel_size=pixel_size))
+        batcher = drawing.SegmentBatcher(shader)
+        batcher.add_segments([Vector((0.0, 0.0)), Vector((1.0, 0.0))], (1.0, 1.0, 1.0, 1.0), line_width)
+        with (
+            patch.object(drawing, "bpy", SimpleNamespace(context=SimpleNamespace(preferences=preferences))),
+            patch.object(drawing, "gpu", SimpleNamespace(
+                state=SimpleNamespace(viewport_get=lambda: (20, 30, 800, 600)),
+            )),
+            patch.object(drawing, "batch_for_shader", return_value=SimpleNamespace(draw=lambda _shader: None)),
+        ):
+            batcher.flush()
+        self.assertEqual(uniforms["viewportSize"], (800, 600))
+        return uniforms["lineWidth"]
+
+    def test_line_width_reaches_the_shader_scaled_for_the_display(self):
+        self.assertAlmostEqual(self._drawn_line_width(1.0), 1.0)
+        self.assertAlmostEqual(self._drawn_line_width(7.5), 7.5)
+        self.assertAlmostEqual(self._drawn_line_width(3.0, pixel_size=2.0), 6.0)
+
+    def test_overlay_never_relies_on_the_line_width_state(self):
+        source = Path(drawing.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("line_width_set(", source)
+        self.assertEqual(source.count('"LINES"'), 1, "draw every line through _draw_lines")
+
+    def test_viewport_line_width_settings_explain_themselves(self):
+        for owner, name in (
+            (CADDIM_PG_SceneSettings, "dimension_line_width"),
+            (CADDIM_PG_SceneSettings, "guide_line_width"),
+            (CADDIM_PG_AnnotationStyle, "line_width"),
+            (CADDIM_PG_Dimension, "line_width"),
+        ):
+            self.assertIn("viewport", owner.bl_rna.properties[name].description)
+
+
 class DimensionsMeshSizeExportTests(unittest.TestCase):
     """Issue #3: Export Sizes writes the HUD's values to a text file."""
 
@@ -3756,6 +3803,7 @@ def main():
                 DimensionsBindingRegressionTests,
                 DimensionsToolbarTests,
                 DimensionsViewportOverlayTests,
+                DimensionsLineWidthTests,
                 DimensionsMeshSizeExportTests,
             )
         )
